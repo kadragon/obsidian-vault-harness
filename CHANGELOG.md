@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [done] Consolidate per-edit PostToolUse hooks into one runner; markdownlint runs from a local install (2026-11-26) → docs/enforcement.md
 - [done] Unified 14_Changes note naming (date·system·screen_id·summary) with system/screen_id/date properties; 356 notes renamed (2026-11-21) → docs/conventions.md
 - [done] inbox-process defaults to full scope without asking; appended request text processed as inline items (2026-11-17)
 - [done] collect_active_notes encoding debt closed: 0 non-UTF-8 notes in 617 scanned, fail-loud kept (2026-11-14)
