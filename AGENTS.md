@@ -9,6 +9,7 @@ XML, Java, SQL, and procedure content comes from user-provided materials or exis
 |------|-------------|
 | `docs/architecture.md` | Deciding which folder a note belongs in |
 | `docs/conventions.md` | Writing filenames, tags, frontmatter, **or MOC creation rules** |
+| `99_Template/대학 보고서 양식/` (including `부서 공통/`) | When drafting university reports, plans, or requests, consult the matching HWPX template and use a copy as the starting document. If the requesting office supplies a submission form, use that form. |
 | `docs/workflows.md` | Processing Inbox, creating incident/improvement notes, **or updating domain MOCs** |
 | `docs/delegation.md` | Deciding which agent/skill to use |
 | `docs/eval-criteria.md` | Evaluating note quality after creation — all agent context manifests reference this as the evaluation rubric |
