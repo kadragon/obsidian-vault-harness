@@ -1,5 +1,11 @@
 # Backlog
 
+## Academic council reference ingest (2024–2026)
+
+- [x] Inventory the 232 files and dispatch three year-specific Codex workers through `hc`.
+- [x] Verify source notes and durable copies, then update the shared MOC and ingest log.
+- [x] Reconcile the cleanup manifest and record 197 verified duplicates deleted and 35 files retained with documented source discrepancies.
+
 ## Review Backlog
 
 ### PR #39 — [HARNESS] Consolidate per-edit PostToolUse hooks into one runner (2026-11-26)

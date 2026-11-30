@@ -116,7 +116,7 @@ cd /c/Dev/workspace_knue/patis && ./tools/db/db-query.sh --csv --out auto "SELEC
 
 - `--out auto` keeps large results out of context: stdout shows only the dump path and a preview.
 - The script also executes DDL/DML (`@file.sql`). Run only SELECTs yourself; DDL, DML,
-  or production-only checks (execution plans) go to the user via the `db-to-dbeaver` skill.
+  or production-only checks (execution plans) go to the user via the `db-handoff` skill.
 - Credentials live in `tools/db/db-env.sh` — never print them.
 
 ## Skills Reference
