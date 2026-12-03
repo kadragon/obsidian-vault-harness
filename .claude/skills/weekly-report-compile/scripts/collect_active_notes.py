@@ -25,7 +25,7 @@ STATUS = re.compile(
     r"[ \t]*(?:#.*)?$", re.MULTILINE,
 )
 GENERATED = re.compile(r"^<!-- homepage-collect:begin v1 -->$", re.MULTILINE)
-TASK = re.compile(r"^\s*[-*+]\s+\[([ xX])\]\s*(.*)$")
+TASK = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+\[([ xX])\]\s*(.*)$")
 DATE = re.compile(r"(?<!\d)(\d{4})(?:-(\d{2})-(\d{2})|\.[ \t]*(\d{1,2})\.[ \t]*(\d{1,2})\.?)(?!\d)")
 TASK_SECTIONS = {"할 일", "주요 일정", "Todo"}
 CONTEXT_SECTIONS = {"현황", "수정 사유", "발생 정보"}
@@ -117,7 +117,7 @@ def markdown_lines(text: str):
 
 
 def task_date(body: str, marker: str) -> tuple[str | None, date | None]:
-    match = re.search(re.escape(marker) + r"\s*(\S+)", body)
+    match = re.search(re.escape(marker) + r"\s*(\S*)", body)
     raw = match.group(1) if match else None
     if raw and re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
         try:
@@ -156,14 +156,14 @@ def extract_note(path: Path, area: str, vault: Path, start: date, end: date) -> 
             due_raw, due = task_date(body, "📅")
             scheduled_raw, scheduled = task_date(body, "⏳")
             scheduled_in_period = scheduled is not None and start <= scheduled <= end
-            reason = ("invalid_due_date" if due_raw and due is None else "no_due_date")
+            reason = ("invalid_due_date" if due_raw is not None and due is None else "no_due_date")
             if due is not None:
                 reason = "due_in_period" if start <= due <= end else "overdue" if due < start else "due_after_period"
             reasons.add(reason)
             if scheduled_in_period:
                 reasons.add("scheduled_in_period")
             review = [reason] if reason != "due_in_period" else []
-            if scheduled_raw and scheduled is None:
+            if scheduled_raw is not None and scheduled is None:
                 review.append("invalid_scheduled_date")
             if section not in TASK_SECTIONS:
                 review.append("outside_task_section")

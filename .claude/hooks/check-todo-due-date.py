@@ -16,6 +16,7 @@ DATE_MARKERS = {
 }
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 TASK_RE = re.compile(r"^\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[([ xX])\](?=\s|$)")
+FENCE_RE = re.compile(r"^\s*(?:>\s*)*(`{3,}|~{3,})(.*)$")
 SKIP = ["99_Template", "/docs/", "/.claude/", "90_Archive", "20_Training", "backlog.md", "tasks.md"]
 
 
@@ -57,12 +58,23 @@ def check(fp, tool_name=None):
         return None
 
     try:
-        text = p.read_text(encoding="utf-8")
+        text = p.read_text(encoding="utf-8-sig")
     except Exception:
         return None
 
     warnings = []
+    fence = ""
     for line in text.splitlines():
+        marker = FENCE_RE.match(line)
+        if marker:
+            run, tail = marker.groups()
+            if not fence:
+                fence = run
+            elif run[0] == fence[0] and len(run) >= len(fence) and not tail.strip():
+                fence = ""
+            continue
+        if fence:
+            continue
         task = TASK_RE.match(line)
         if not task:
             continue
