@@ -25,7 +25,8 @@ Notes-only vault — no git pre-commit / CI layer. Only Claude Code PostToolUse 
 
 `settings.json`의 `Write|Edit` PostToolUse는 훅 2개만 등록한다: `post-write.py`(파이썬 검사 전부)와 `check-markdownlint.py`(Node 프로세스라 병렬로 따로 돈다). 편집당 훅 프로세스가 10개(bash→python3 홉마다 Windows에서 약 0.4초)였던 것을 줄이기 위해 합쳤다.
 
-- `post-write.py`는 페이로드를 한 번 읽고 `check-todo-due-date` → `check-tags` → `check-template` → `check-nested-delegation` → `check-skill-doc` → `check-bare-python` → `check-project-hub-length` 순으로 각 파일의 `check(fp, tool_name) -> str | None`을 같은 프로세스에서 부른다. `check-folder-rules`는 `tool_name == "Write"`일 때만. 메시지는 한 `additionalContext`로 이어 붙인다 (원문 그대로).
+- `post-write.py`는 페이로드를 한 번 읽고 `check-todo-due-date` → `check-tags` → `check-template` → `check-nested-delegation` → `check-skill-doc` → `check-bare-python` → `check-project-hub-length` 순으로 각 파일의 `check(fp, tool_name) -> str | None`을 같은 프로세스에서 부른다. `check-folder-rules`는 마지막으로 호출하며, `check()`에서 `tool_name == "Write"`를 확인한다. 메시지는 한 `additionalContext`로 이어 붙인다 (원문 그대로).
+- The five vault-note checks share `note_rules.HOOK_SKIP` (defined in `vault_path.py`). Metadata exclusions match whole filenames. Folder rules retain their Archive coverage on Write. Due-date validation also skips `20_Training/` and preserves its legacy `backlog.md` and `tasks.md` path filters. The harness checks keep their own file scopes, and the separate markdownlint hook uses `.markdownlint-cli2.jsonc`.
 - 각 `check-*.py`는 단독 실행(`python3 check-x.py < 페이로드`)도 유지한다 — 공용 입출력은 `.claude/lib/hook_io.py`.
 - **검사가 예외를 내면** 러너가 `[훅 오류] {파일}: {예외}`를 메시지와 stderr에 남기고 나머지 검사는 계속 돈다. 깨진 검사가 "발견 0건"으로 읽히는 것을 막는 규칙이다 (`check-template.py`의 SyntaxError 주석과 같은 이유).
 - 새 검사는 `check()`를 노출하는 `check-*.py`를 만들고 `post-write.py`의 `CHECKS`에 한 줄 추가한다. `settings.json`에 훅을 따로 등록하지 않는다.
@@ -99,7 +100,7 @@ python3 .claude/lib/vault_lint.py --strict           # 발견 시 exit 1
 
 `.claude/hooks/check-todo-due-date.py`, registered in `settings.json` as `PostToolUse` on `Write|Edit`. Invoked via `$CLAUDE_PROJECT_DIR`-anchored path so CWD at hook fire time is irrelevant. Checks:
 
-- Target: 모든 `.md` 파일 (templates/docs/harness/archive 제외)
+- Target: Markdown files in the shared note-writing scope, excluding `20_Training/`.
 - `- [ ]` 체크박스에는 `➕ YYYY-MM-DD`(추가일)가 필요하며, 완료 시 `✅ YYYY-MM-DD`(완료일)를 추가한다.
 - `📅`(외부 기한), `⏳`(작업 예정일), `🛫`(표시 시작일)는 해당 날짜를 적은 경우에 검사한다.
 - 명시된 날짜는 `YYYY-MM-DD` 형식과 실제 달력 날짜여야 하며, 주말 마감일은 보존
@@ -119,7 +120,7 @@ python3 .claude/lib/vault_lint.py --strict           # 발견 시 exit 1
 
 훅에만 남은 검사: **`#부서/` 태그의 frontmatter 오배치** — `validate_tag.py`는 태그 문자열만 받아 파일 내 위치를 알 수 없다.
 
-제외: 펜스·인라인 코드 블록(Dataview 쿼리 태그) · `{`/`}` 포함 플레이스홀더(`#업무/{area}`) · `.claude/`, `99_Template/`, `docs/` 경로.
+Path scope follows `note_rules.HOOK_SKIP`, including its exclusions for `90_Archive/`, `_Wiki/`, and `01_Inbox/`. Tag extraction skips fenced code, inline code, and placeholders such as `#업무/{area}`.
 
 `validate_tag.py` 또는 `python3` 부재 시 조용히 exit 0 (쓰기를 막지 않는다).
 
@@ -250,7 +251,7 @@ Skips: `99_Template`, `docs`, `.claude`, `90_Archive`, `_Wiki`, `_Sources`, `01_
 
 ### Active: `check-folder-rules.py` (mechanical)
 
-`.claude/hooks/check-folder-rules.py`, run by `post-write.py` (PostToolUse `Write` only). Four path-only checks:
+`.claude/hooks/check-folder-rules.py`, run by `post-write.py` (PostToolUse `Write` only). The shared note scope applies with the `90_Archive/` exception. Four path checks:
 
 1. **`12_Projects/`** — loose `.md` at root (no sub-folder) → warn
 2. **`90_Archive/`** — any write → warn (no file creation allowed)

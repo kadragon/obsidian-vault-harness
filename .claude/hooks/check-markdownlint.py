@@ -23,6 +23,7 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
 from hook_io import run_standalone
+from vault_path import VaultPath, relative_path
 
 VERSION = "0.17.2"
 TIMEOUT = 20
@@ -107,7 +108,7 @@ def ensure_installed() -> pathlib.Path | None:
 
 
 def check(fp, tool_name=None):
-    if not fp or not fp.endswith(".md"):
+    if not fp or not VaultPath(fp).is_markdown:
         return None
 
     root = pathlib.Path(os.environ.get("CLAUDE_PROJECT_DIR")
@@ -115,7 +116,7 @@ def check(fp, tool_name=None):
     if not (root / ".markdownlint-cli2.jsonc").is_file():
         return None
     try:
-        rel = pathlib.Path(fp).resolve().relative_to(root)
+        rel = relative_path(fp, root)
     except ValueError:
         return None
 

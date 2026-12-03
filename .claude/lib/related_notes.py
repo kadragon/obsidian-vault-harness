@@ -12,7 +12,8 @@ from datetime import date
 from pathlib import Path
 
 from change_naming import ISO_DATE_RE, SCREEN_ID_RE, SYSTEMS, nfc
-from note_rules import FRONTMATTER_RE, _fm_scalar, is_area_body, lines_outside_fences
+from note_rules import FRONTMATTER_RE, _fm_scalar, lines_outside_fences
+from vault_path import VaultPath
 
 NOTE_ROOTS = ("10_Areas", "12_Projects", "14_Changes", "_Wiki/topics")
 MOC_SUFFIX = "-운영-MOC"
@@ -176,7 +177,7 @@ def rank_candidates(vault: Path, text: str, source: Path | None, domain: str, li
             framing = FRONTMATTER_RE.match(candidate)
             if not framing or _fm_scalar(framing[1], "type") not in ("work", "change", "project"):
                 continue
-            if rel.parts[0] == "10_Areas" and not is_area_body("/" + display):
+            if rel.parts[0] == "10_Areas" and not VaultPath(display).is_area_body:
                 continue
             hits = shared_signals(seed, extract(candidate, rel))
             when = note_date(framing[1], rel)

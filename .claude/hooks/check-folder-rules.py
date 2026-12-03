@@ -5,44 +5,41 @@
 #   2. 90_Archive/ 파일 생성 금지
 #   3. 10_Areas/ 깊이 제한 및 무첨부 래퍼 폴더 검사
 #   4. 14_Changes/{incident,improvement}/ 파일명 단일 명명규칙 강제 (lib/change_naming.py)
-import sys, re, pathlib, time
+import pathlib
+import sys
+import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
 from hook_io import run_standalone
+from vault_path import HARNESS_DIRS, HOOK_SKIP, VaultPath, filesystem_path
 
 # 래퍼 폴더가 방금 생성됐으면(첨부 저장 전 과도기) 무첨부 경고를 스킵하는 유예 시간(초)
 GRACE_SECONDS = 60
 
 
 def check(fp, tool_name=None):
-    if not fp or not fp.endswith(".md"):
+    if tool_name != "Write" or not fp:
         return None
 
-    # Normalize separators for consistent segment splitting
-    fp_norm = fp.replace("\\", "/")
-
-    # Skip harness dirs (skills/agents/hooks/docs) and templates — these are not
-    # vault notes, so the GP#4 folder rules never apply. Keeps skill/agent edits
-    # from triggering the hook.
-    if any(s in fp_norm for s in ("/.claude/", "/99_Template/", "/docs/")):
+    path = VaultPath(fp)
+    in_archive = bool(path.parts_after("90_Archive"))
+    exclusions = HARNESS_DIRS if in_archive else HOOK_SKIP
+    if not path.is_markdown or path.matches_hook_exclusions(exclusions):
         return None
 
     violations = []
 
     # Rule 1: 12_Projects/ — loose .md directly under root (no sub-folder)
-    if "/12_Projects/" in fp_norm:
-        after = fp_norm.split("/12_Projects/", 1)[1]
-        if "/" not in after:
-            violations.append("12_Projects/ 직접 하위에 .md 금지 — 프로젝트 폴더 안에 넣을 것 (GP#4)")
+    if len(path.parts_after("12_Projects")) == 1:
+        violations.append("12_Projects/ 직접 하위에 .md 금지 — 프로젝트 폴더 안에 넣을 것 (GP#4)")
 
     # Rule 2: 90_Archive/ — any write is a violation (no skip!)
-    if "/90_Archive/" in fp_norm:
+    if in_archive:
         violations.append("90_Archive/ 에 직접 파일 생성 금지 — vault-clean 스킬로만 이동 (GP#4)")
 
     # Rule 3: 10_Areas/ — depth, no-attachment wrapper folder
-    if "/10_Areas/" in fp_norm:
-        after = fp_norm.split("/10_Areas/", 1)[1]
-        parts = after.split("/")
+    parts = path.parts_after("10_Areas")
+    if parts:
         # Valid shapes:
         #   [area, filename]          → depth 1 (no attachment folder) ✓
         #   [area, YYYYMM_slug, file] → depth 2 (attachment folder) ✓
@@ -61,7 +58,7 @@ def check(fp, tool_name=None):
             # Write가 폴더에 새 항목을 추가하며 매번 갱신되므로(디렉터리 mtime bump),
             # 노트 생성 순간엔 항상 age~0이 되어 유예 조건이 사실상 상시 True가 됨.
             # 폴더 생성 시각(ctime)은 이후 자식 파일 추가로 바뀌지 않아 실제 경과 시간을 반영.
-            wrapper_dir = pathlib.Path(fp).parent
+            wrapper_dir = filesystem_path(fp).parent
             try:
                 folder_age = time.time() - wrapper_dir.stat().st_ctime
             except OSError:
@@ -85,10 +82,10 @@ def check(fp, tool_name=None):
                     pass
 
     # Rule 4: 14_Changes/{incident,improvement}/ filename rule (lib/change_naming.py)
-    if re.search(r"/14_Changes/(incident|improvement)/", fp_norm):
+    if path.change_kinds:
         import change_naming
 
-        stem = pathlib.PurePosixPath(fp_norm).stem
+        stem = path.posix.stem
         parsed = change_naming.parse_name(stem)
         if parsed is None:
             violations.append(
@@ -101,7 +98,7 @@ def check(fp, tool_name=None):
                 for problem in change_naming.summary_problems(parsed["summary"]))
 
     if violations:
-        fname = pathlib.Path(fp).name
+        fname = filesystem_path(fp).name
         return ("[GP#4 폴더 규칙 경고] " + fname + "\n"
                 + "\n".join("  - " + v for v in violations))
     return None

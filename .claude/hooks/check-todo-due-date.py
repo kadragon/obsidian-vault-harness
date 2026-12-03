@@ -6,6 +6,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
 from hook_io import run_standalone
+from vault_path import HOOK_SKIP, VaultPath, filesystem_path
 
 DATE_MARKERS = {
     "➕": "추가일",
@@ -17,7 +18,8 @@ DATE_MARKERS = {
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 TASK_RE = re.compile(r"^\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[([ xX])\](?=\s|$)")
 FENCE_RE = re.compile(r"^\s*(?:>\s*)*(`{3,}|~{3,})(.*)$")
-SKIP = ["99_Template", "/docs/", "/.claude/", "90_Archive", "20_Training", "backlog.md", "tasks.md"]
+DUE_DATE_SKIP = (*HOOK_SKIP, "/20_Training/")
+LEGACY_QUEUE_PATH_MARKERS = ("backlog.md", "tasks.md")
 
 
 def _date_token(line, marker):
@@ -46,14 +48,15 @@ def _date_issue(line, marker, required):
 
 
 def check(fp, tool_name=None):
-    if not fp or not fp.endswith(".md"):
+    if not fp:
         return None
 
-    fp_norm = fp.replace("\\", "/")
-    if any(s in fp_norm for s in SKIP):
+    path = VaultPath(fp)
+    if (not path.is_markdown or path.matches_hook_exclusions(DUE_DATE_SKIP)
+            or path.matches(LEGACY_QUEUE_PATH_MARKERS)):
         return None
 
-    p = pathlib.Path(fp)
+    p = filesystem_path(fp)
     if not p.exists():
         return None
 
