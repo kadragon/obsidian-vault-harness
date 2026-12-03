@@ -8,7 +8,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
 from hook_io import run_standalone
-from vault_path import VaultPath, filesystem_path
+from vault_path import HOOK_SKIP, VaultPath, filesystem_path
 
 MAX_LINES = 120
 
@@ -17,7 +17,7 @@ def check(fp, tool_name=None):
     if not fp:
         return None
     path = VaultPath(fp)
-    if not path.is_markdown or not path.is_project_hub:
+    if not path.is_markdown or path.matches(HOOK_SKIP) or not path.is_project_hub:
         return None
 
     try:

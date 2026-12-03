@@ -12,7 +12,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
 from hook_io import run_standalone
-from vault_path import HARNESS_DIRS, VaultPath, filesystem_path, normalize_path
+from vault_path import HOOK_SKIP, VaultPath, filesystem_path, normalize_path
 
 try:
     import validate_tag
@@ -60,7 +60,7 @@ def check(fp, tool_name=None):
     path = VaultPath(full)
     if not path.text.lower().startswith(normalize_path(VAULT_ROOT.resolve()).lower() + "/"):
         return None
-    if path.matches(HARNESS_DIRS):
+    if path.matches(HOOK_SKIP):
         return None
     try:
         with open(full, encoding="utf-8", errors="replace") as f:

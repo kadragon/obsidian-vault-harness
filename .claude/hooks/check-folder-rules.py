@@ -11,21 +11,19 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
 from hook_io import run_standalone
-from vault_path import HARNESS_DIRS, VaultPath, filesystem_path
+from vault_path import ARCHIVE_DIR, HOOK_SKIP, VaultPath, filesystem_path
 
 # 래퍼 폴더가 방금 생성됐으면(첨부 저장 전 과도기) 무첨부 경고를 스킵하는 유예 시간(초)
 GRACE_SECONDS = 60
+FOLDER_SKIP = tuple(marker for marker in HOOK_SKIP if marker != ARCHIVE_DIR)
 
 
 def check(fp, tool_name=None):
     if tool_name != "Write" or not fp:
         return None
 
-    # Skip harness dirs (skills/agents/hooks/docs) and templates — these are not
-    # vault notes, so the GP#4 folder rules never apply. Keeps skill/agent edits
-    # from triggering the hook.
     path = VaultPath(fp)
-    if not path.is_markdown or path.matches(HARNESS_DIRS):
+    if not path.is_markdown or path.matches(FOLDER_SKIP):
         return None
 
     violations = []
