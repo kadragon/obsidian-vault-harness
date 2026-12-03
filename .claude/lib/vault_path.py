@@ -12,7 +12,8 @@ CHANGE_KINDS = ("incident", "improvement")
 HARNESS_DIRS = ("/.claude/", "/99_Template/", "/docs/")
 ARCHIVE_DIR = "/90_Archive/"
 META_FILES = ("backlog.md", "tasks.md", "AGENTS.md", "CLAUDE.md")
-HOOK_SKIP = (*HARNESS_DIRS, ARCHIVE_DIR, "/_Wiki/", "/_Sources/", "/01_Inbox/", "/_work",
+WORK_DIR_MARKER = "/_work"
+HOOK_SKIP = (*HARNESS_DIRS, ARCHIVE_DIR, "/_Wiki/", "/_Sources/", "/01_Inbox/", WORK_DIR_MARKER,
              *META_FILES)
 
 
@@ -51,6 +52,19 @@ class VaultPath:
     def matches(self, patterns):
         """Match the scope markers used by a rule, including legacy filename fragments."""
         return any(pattern in self._marked for pattern in patterns)
+
+    def matches_hook_exclusions(self, exclusions):
+        """Match directory markers and exact metadata filenames for write-time rules."""
+        for marker in exclusions:
+            if marker == WORK_DIR_MARKER:
+                if any(part.startswith(marker[1:]) for part in self.posix.parts[:-1]):
+                    return True
+            elif marker.endswith("/"):
+                if marker in self._marked:
+                    return True
+            elif marker == self.posix.name:
+                return True
+        return False
 
     def parts_after(self, *folders):
         """Return the components after a directory sequence, or an empty tuple."""

@@ -196,10 +196,11 @@ def is_concise_note(path, note_type, change_type):
             and change_type in path.change_kinds)
 
 
-def check(file_path, text, skip=HOOK_SKIP):
+def check(file_path, text, skip=None):
     """노트 1건의 GP#2 위반 목록을 반환한다. 제외 대상이면 빈 리스트."""
     path = VaultPath(file_path)
-    if not path.is_markdown or path.matches(skip):
+    excluded = path.matches_hook_exclusions(HOOK_SKIP) if skip is None else path.matches(skip)
+    if not path.is_markdown or excluded:
         return []
 
     is_simui_form = (path.parts_after("10_Areas", "과업심의")
@@ -365,7 +366,7 @@ def check(file_path, text, skip=HOOK_SKIP):
     return violations
 
 
-def check_file(path, skip=HOOK_SKIP):
+def check_file(path, skip=None):
     """경로만으로 검사한다 — 읽기 실패는 빈 리스트(쓰기를 막지 않는다)."""
     p = filesystem_path(path)
     if not p.exists():

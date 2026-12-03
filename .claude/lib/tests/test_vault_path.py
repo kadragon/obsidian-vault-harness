@@ -1,5 +1,3 @@
-"""Path classification is independent of the caller's path representation."""
-
 import sys
 import unicodedata
 from pathlib import Path

@@ -26,7 +26,7 @@ Notes-only vault — no git pre-commit / CI layer. Only Claude Code PostToolUse 
 `settings.json`의 `Write|Edit` PostToolUse는 훅 2개만 등록한다: `post-write.py`(파이썬 검사 전부)와 `check-markdownlint.py`(Node 프로세스라 병렬로 따로 돈다). 편집당 훅 프로세스가 10개(bash→python3 홉마다 Windows에서 약 0.4초)였던 것을 줄이기 위해 합쳤다.
 
 - `post-write.py`는 페이로드를 한 번 읽고 `check-todo-due-date` → `check-tags` → `check-template` → `check-nested-delegation` → `check-skill-doc` → `check-bare-python` → `check-project-hub-length` 순으로 각 파일의 `check(fp, tool_name) -> str | None`을 같은 프로세스에서 부른다. `check-folder-rules`는 마지막으로 호출하며, `check()`에서 `tool_name == "Write"`를 확인한다. 메시지는 한 `additionalContext`로 이어 붙인다 (원문 그대로).
-- The five vault-note checks share `note_rules.HOOK_SKIP` (defined in `vault_path.py`). Folder rules still check `90_Archive/` on Write, and due-date validation also skips `20_Training/`. The harness checks keep their own file scopes, and the separate markdownlint hook uses `.markdownlint-cli2.jsonc`.
+- The five vault-note checks share `note_rules.HOOK_SKIP` (defined in `vault_path.py`). Metadata exclusions match whole filenames. Folder rules retain their Archive coverage on Write. Due-date validation also skips `20_Training/` and preserves its legacy `backlog.md` and `tasks.md` path filters. The harness checks keep their own file scopes, and the separate markdownlint hook uses `.markdownlint-cli2.jsonc`.
 - 각 `check-*.py`는 단독 실행(`python3 check-x.py < 페이로드`)도 유지한다 — 공용 입출력은 `.claude/lib/hook_io.py`.
 - **검사가 예외를 내면** 러너가 `[훅 오류] {파일}: {예외}`를 메시지와 stderr에 남기고 나머지 검사는 계속 돈다. 깨진 검사가 "발견 0건"으로 읽히는 것을 막는 규칙이다 (`check-template.py`의 SyntaxError 주석과 같은 이유).
 - 새 검사는 `check()`를 노출하는 `check-*.py`를 만들고 `post-write.py`의 `CHECKS`에 한 줄 추가한다. `settings.json`에 훅을 따로 등록하지 않는다.

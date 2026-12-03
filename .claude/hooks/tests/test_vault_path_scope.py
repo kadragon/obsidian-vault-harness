@@ -1,5 +1,3 @@
-"""Pin each note check's path scope through the actual PostToolUse runner."""
-
 import test_post_write as runner_test
 
 TAG = "[태그 검증 경고]"
@@ -14,16 +12,21 @@ BODY = runner_test.BAD_TAGS + "\n" + runner_test.BAD_TODO + "\n![[unexpected emb
 # pins a scope decision rather than whether the fixture happened to be valid.
 ROWS = {
     "note.md": {TAG, TODO, TEMPLATE},
+    "note mentioning AGENTS.md.md": {TAG, TODO, TEMPLATE},
     "10_Areas/학사/n.md": {TAG, TODO, TEMPLATE},
     "10_Areas/학사/wrapper/deep/n.md": {TAG, TODO, TEMPLATE, FOLDER},
     "11_Routines/n.md": {TAG, TODO, TEMPLATE},
     "12_Projects/n.md": {TAG, TODO, TEMPLATE, FOLDER},
     "12_Projects/사업/_사업.md": {TAG, TODO, TEMPLATE, HUB},
+    "12_Projects/workshop/_workshop.md": {TAG, TODO, TEMPLATE, HUB},
     "12_Projects/사업/단계/_단계.md": {TAG, TODO, TEMPLATE},
     "14_Changes/incident/n.md": {TAG, TODO, TEMPLATE, FOLDER},
     "14_Changes/improvement/n.md": {TAG, TODO, TEMPLATE, FOLDER},
+    "14_Changes/improvement/notes about backlog.md migration.md": {TAG, TEMPLATE, FOLDER},
     "20_Training/n.md": {TAG, TEMPLATE},
     "90_Archive/n.md": {FOLDER},
+    "90_Archive/reference/backlog.md": {FOLDER},
+    "90_Archive/docs/n.md": set(),
     "01_Inbox/n.md": set(),
     "_Wiki/n.md": set(),
     "_Sources/n.md": set(),

@@ -60,7 +60,7 @@ def check(fp, tool_name=None):
     path = VaultPath(full)
     if not path.text.lower().startswith(normalize_path(VAULT_ROOT.resolve()).lower() + "/"):
         return None
-    if path.matches(HOOK_SKIP):
+    if path.matches_hook_exclusions(HOOK_SKIP):
         return None
     try:
         with open(full, encoding="utf-8", errors="replace") as f:

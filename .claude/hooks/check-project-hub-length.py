@@ -17,7 +17,7 @@ def check(fp, tool_name=None):
     if not fp:
         return None
     path = VaultPath(fp)
-    if not path.is_markdown or path.matches(HOOK_SKIP) or not path.is_project_hub:
+    if not path.is_markdown or path.matches_hook_exclusions(HOOK_SKIP) or not path.is_project_hub:
         return None
 
     try:

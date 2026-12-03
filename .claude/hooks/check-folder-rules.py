@@ -11,11 +11,10 @@ import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
 from hook_io import run_standalone
-from vault_path import ARCHIVE_DIR, HOOK_SKIP, VaultPath, filesystem_path
+from vault_path import HARNESS_DIRS, HOOK_SKIP, VaultPath, filesystem_path
 
 # 래퍼 폴더가 방금 생성됐으면(첨부 저장 전 과도기) 무첨부 경고를 스킵하는 유예 시간(초)
 GRACE_SECONDS = 60
-FOLDER_SKIP = tuple(marker for marker in HOOK_SKIP if marker != ARCHIVE_DIR)
 
 
 def check(fp, tool_name=None):
@@ -23,7 +22,9 @@ def check(fp, tool_name=None):
         return None
 
     path = VaultPath(fp)
-    if not path.is_markdown or path.matches(FOLDER_SKIP):
+    in_archive = bool(path.parts_after("90_Archive"))
+    exclusions = HARNESS_DIRS if in_archive else HOOK_SKIP
+    if not path.is_markdown or path.matches_hook_exclusions(exclusions):
         return None
 
     violations = []
@@ -33,7 +34,7 @@ def check(fp, tool_name=None):
         violations.append("12_Projects/ 직접 하위에 .md 금지 — 프로젝트 폴더 안에 넣을 것 (GP#4)")
 
     # Rule 2: 90_Archive/ — any write is a violation (no skip!)
-    if path.parts_after("90_Archive"):
+    if in_archive:
         violations.append("90_Archive/ 에 직접 파일 생성 금지 — vault-clean 스킬로만 이동 (GP#4)")
 
     # Rule 3: 10_Areas/ — depth, no-attachment wrapper folder

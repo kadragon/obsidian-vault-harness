@@ -18,7 +18,8 @@ DATE_MARKERS = {
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 TASK_RE = re.compile(r"^\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[([ xX])\](?=\s|$)")
 FENCE_RE = re.compile(r"^\s*(?:>\s*)*(`{3,}|~{3,})(.*)$")
-DUE_DATE_SKIP = (*HOOK_SKIP, "20_Training")
+DUE_DATE_SKIP = (*HOOK_SKIP, "/20_Training/")
+LEGACY_QUEUE_PATH_MARKERS = ("backlog.md", "tasks.md")
 
 
 def _date_token(line, marker):
@@ -51,7 +52,8 @@ def check(fp, tool_name=None):
         return None
 
     path = VaultPath(fp)
-    if not path.is_markdown or path.matches(DUE_DATE_SKIP):
+    if (not path.is_markdown or path.matches_hook_exclusions(DUE_DATE_SKIP)
+            or path.matches(LEGACY_QUEUE_PATH_MARKERS)):
         return None
 
     p = filesystem_path(fp)
