@@ -9,17 +9,9 @@
 하드코딩하면 lint가 `_Wiki/`·`_Sources/`를 영원히 못 본다.
 """
 import re
-import pathlib
-import unicodedata
 
 import change_naming
-
-# 훅(쓰기 시점) 제외 경로: 하네스·메타·비노트 경로
-HOOK_SKIP = ("/99_Template/", "/docs/", "/.claude/", "/90_Archive/",
-             "/_Wiki/", "/_Sources/", "/01_Inbox/", "/_work",
-             "backlog.md", "tasks.md", "AGENTS.md", "CLAUDE.md")
-
-NOTE_FOLDERS = ("10_Areas", "12_Projects", "11_Routines", "14_Changes", "20_Training")
+from vault_path import HOOK_SKIP, VaultPath, filesystem_path
 
 # embed 예외로 인정하는 첨부 확장자 (Check 1 참조)
 ATTACHMENT_EXT = {
@@ -41,33 +33,6 @@ VALID_STATUS = {"open", "in-progress", "hold", "closed", "active"}
 SIMUI_FORM = ("심의의견", "사업목록", "검토의견", "과업심의_프로세스")
 
 
-def normalize_path(file_path):
-    """macOS는 한글 파일명을 NFD로 저장한다 — 한글 경로 리터럴(`/과업심의/`)과 비교하려면
-    NFC로 정규화해야 한다. ASCII 경로 비교에는 영향이 없다."""
-    return unicodedata.normalize("NFC", str(file_path).replace("\\", "/"))
-
-
-def is_area_body(fp_norm):
-    """`10_Areas/` 업무사안 **본체**인가 (폴더 규칙 → docs/conventions.md).
-
-    본체는 두 형태뿐이다:
-      - 영역 루트 단일 노트: `10_Areas/{영역}/{제목}.md`
-      - 첨부 래퍼 폴더의 내부 노트: `10_Areas/{영역}/{제목}/_{제목}.md`
-    그 외 래퍼 폴더 안의 파일은 자식 문서(메모·원문·계획서)다.
-    """
-    if "/10_Areas/" not in fp_norm:
-        return False
-    parts = fp_norm.split("/10_Areas/", 1)[1].split("/")
-    if len(parts) == 2:                       # {영역}/{제목}.md
-        return True
-    name = parts[-1]
-    return name.startswith("_") and name[1:-3] == parts[-2]
-
-
-def is_skipped(fp_norm, skip=HOOK_SKIP):
-    return any(s in fp_norm for s in skip)
-
-
 def _fm_scalar(fm, key):
     """frontmatter 한 줄 스칼라 값. 따옴표·인라인 주석을 뗀다. 없으면 None, 빈 값이면 ''."""
     m = re.search(rf'^{re.escape(key)}:[ \t]*(.*?)[ \t]*$', fm, re.MULTILINE)
@@ -76,7 +41,7 @@ def _fm_scalar(fm, key):
     return re.split(r"(?:^|[ \t])#", m.group(1), maxsplit=1)[0].strip().strip('"\'')
 
 
-def change_field_problems(fp_norm, fm):
+def change_field_problems(stem, fm):
     """Check 6 — 14_Changes 노트의 system·date·screen_id (2026-11-21 개명과 함께 신설).
 
     파일명 '{date} {system} {screen_id} {요약}'과 같은 값을 frontmatter에도 둬서 Bases/Dataview로
@@ -96,7 +61,7 @@ def change_field_problems(fp_norm, fm):
         out.append(f"date 형식 위반: '{on}' — YYYY-MM-DD 고정")
     if sid and not change_naming.SCREEN_ID_RE.fullmatch(sid):
         out.append(f"screen_id 형식 위반: '{sid}' — 소문자·밑줄 xx_NNNNNNN_x (예: hl_3020701_u)")
-    parsed = change_naming.parse_name(fp_norm.rsplit("/", 1)[-1][:-3])
+    parsed = change_naming.parse_name(stem)
     if parsed:
         for key, val in (("date", on or ""), ("system", system or ""), ("screen_id", sid)):
             if parsed[key] != val:
@@ -106,17 +71,12 @@ def change_field_problems(fp_norm, fm):
 
 def check(file_path, text, skip=HOOK_SKIP):
     """노트 1건의 GP#2 위반 목록을 반환한다. 제외 대상이면 빈 리스트."""
-    fp_norm = normalize_path(file_path)
-    # 경로 세그먼트 검사(`/14_Changes/incident/` 등)는 선행 슬래시를 전제한다. 훅은 절대
-    # 경로를 넘겨 우연히 맞았지만 lint는 볼트 상대 경로(`14_Changes/...`)를 넘겨 전부
-    # 빗나갔다 — change_type 누락 79건이 무음 통과했다(실측 2026-08-25). 여기서 한 번
-    # 정규화해 호출자가 절대·상대 어느 쪽을 넘겨도 같은 판정을 받게 한다.
-    fp_norm = "/" + fp_norm.lstrip("/")
-    if not fp_norm.endswith(".md") or is_skipped(fp_norm, skip):
+    path = VaultPath(file_path)
+    if not path.is_markdown or path.matches(skip):
         return []
 
-    is_simui_form = ("/10_Areas/과업심의/" in fp_norm
-                     and any(k in fp_norm.rsplit("/", 1)[-1] for k in SIMUI_FORM))
+    is_simui_form = (path.parts_after("10_Areas", "과업심의")
+                     and any(k in path.posix.name for k in SIMUI_FORM))
 
     violations = []
 
@@ -156,7 +116,7 @@ def check(file_path, text, skip=HOOK_SKIP):
 
     # Check 2: missing type: frontmatter — only for note-bearing folders
     note_type = None   # Check 4 gates on this — set only when frontmatter declares it
-    if any(f in fp_norm for f in NOTE_FOLDERS):
+    if path.note_bearing:
         fm_match = re.match(r'^---\s*\n(.*?)\n---', text, re.DOTALL)
         if fm_match:
             fm = fm_match.group(1)
@@ -199,17 +159,17 @@ def check(file_path, text, skip=HOOK_SKIP):
             # Check 3: change 노트는 change_type 필수 (_인시던트·_개선 템플릿)
             #   eval-criteria.md 기준 1은 incident/improvement 양쪽을 요구한다 — 한쪽만 검사하면
             #   개선 노트의 change_type 누락이 기계 검사를 무음 통과한다.
-            for seg, ct in (("/14_Changes/incident/", "incident"),
-                            ("/14_Changes/improvement/", "improvement")):
+            change_kinds = path.change_kinds
+            for ct in change_kinds:
                 #   값 따옴표(`change_type: "improvement"`)는 YAML상 합법 — 다른 검사(type·status)가
                 #   `.strip('"\'')`로 허용하는 것과 맞춘다.
-                if seg in fp_norm and not re.search(rf'^change_type:[ \t]*["\']?{ct}\b', fm, re.MULTILINE):
+                if not re.search(rf'^change_type:[ \t]*["\']?{ct}\b', fm, re.MULTILINE):
                     violations.append(
                         f"{ct} frontmatter에 'change_type: {ct}' 없음 "
                         f"(99_Template/_{'인시던트' if ct == 'incident' else '개선'}.md 사용)")
 
-            if re.search(r"/14_Changes/(incident|improvement)/", fp_norm) and note_type != "index":
-                violations.extend(change_field_problems(fp_norm, fm))
+            if change_kinds and note_type != "index":
+                violations.extend(change_field_problems(path.posix.stem, fm))
         else:
             violations.append("frontmatter 없음 — 99_Template/ 해당 템플릿 사용 필요 (GP#2)")
 
@@ -227,8 +187,7 @@ def check(file_path, text, skip=HOOK_SKIP):
     #   메일 원문·개선계획서)는 "요청 → 처리" 구조가 아니라 첨부 성격이라 '할 일'이 없는 게
     #   정상이다. 실측: 본체 미보유 6/193(3%)로 규칙이 관행에 맞지만, 자식은 17/28(61%)로
     #   반대다 — 자식까지 요구하면 다수가 오탐이 된다.
-    if ("/10_Areas/" in fp_norm and note_type == "work"
-            and is_area_body(fp_norm) and not is_simui_form):
+    if path.is_area_body and note_type == "work" and not is_simui_form:
         # 앵커 비교는 두 단계다:
         #   (1) 선행 기호(이모지·ZWJ·variation selector·구두점)를 떼고 한글 본문으로 비교.
         #       `\W`는 숫자를 포함하지 않으므로 번호 프리픽스(`## 1. 관련`)는 떼이지 않는다 — 의도된 동작이다.
@@ -258,8 +217,8 @@ def check(file_path, text, skip=HOOK_SKIP):
     #   `type: index` 노트(`14_Changes/_Changes.md` 등 폴더 설명·대시보드)는 제외한다
     #   (2026-08-25): 특정 업무 도메인에 속하지 않는 안내 문서라 `#업무/` 태그가 의미가 없고,
     #   본문의 Dataview 예시(`#업무/{도메인}`)만 갖고 있어 매번 오탐이었다.
-    if ((("/10_Areas/" in fp_norm and note_type == "work")
-         or "/14_Changes/" in fp_norm)
+    if (((path.parts_after("10_Areas") and note_type == "work")
+         or path.parts_after("14_Changes"))
             and note_type != "index" and not is_simui_form):
         text_no_inline = re.sub(r'`[^`\n]*`', '', text_no_code)
         if not re.search(r'#업무/(?![{\s])', text_no_inline):
@@ -272,7 +231,7 @@ def check(file_path, text, skip=HOOK_SKIP):
 
 def check_file(path, skip=HOOK_SKIP):
     """경로만으로 검사한다 — 읽기 실패는 빈 리스트(쓰기를 막지 않는다)."""
-    p = pathlib.Path(path)
+    p = filesystem_path(path)
     if not p.exists():
         return []
     try:

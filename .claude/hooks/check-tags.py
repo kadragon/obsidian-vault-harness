@@ -6,13 +6,13 @@
 # 재구현하지 않는다 — 두 사본이 갈라진다. 이 파일은 "본문에서 태그를 뽑아 넘기고 결과를
 # 보고 문구로 바꾸는" 어댑터이고, #부서 태그의 frontmatter 위치 검사만 직접 한다
 # (validate_tag.py 는 태그 문자열만 보므로 파일 안의 위치를 모른다).
-import os
 import pathlib
 import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
 from hook_io import run_standalone
+from vault_path import HARNESS_DIRS, VaultPath, filesystem_path, normalize_path
 
 try:
     import validate_tag
@@ -20,17 +20,9 @@ except ModuleNotFoundError:
     validate_tag = None
 
 VAULT_ROOT = pathlib.Path(__file__).resolve().parents[2]
-SKIP_DIRS = ("/.claude/", "/99_Template/", "/docs/")
 FENCE_RE = re.compile(r"^\s*```")
 INLINE_CODE_RE = re.compile(r"`[^`]*`")
 TAG_RE = re.compile(r'#(업무|부서)/[^ \t"]*')
-
-
-def _norm(path: str) -> str:
-    """Comparable form of a path: MSYS /c/... -> C:/..., links resolved, forward slashes."""
-    if os.name == "nt" and re.match(r"^/[A-Za-z](/|$)", path):
-        path = path[1].upper() + ":" + path[2:]
-    return os.path.realpath(path).replace("\\", "/")
 
 
 def _strip_code(text: str) -> list[str]:
@@ -59,15 +51,16 @@ def _frontmatter_has_dept_tag(text: str) -> bool:
 
 
 def check(fp, tool_name=None):
-    if not fp or not fp.endswith(".md"):
+    if not fp or not VaultPath(fp).is_markdown:
         return None
     if validate_tag is None:
         print("check-tags: validate_tag.py not found — tag validation skipped", file=sys.stderr)
         return None
-    full = _norm(fp)
-    if not full.lower().startswith(_norm(str(VAULT_ROOT)).lower() + "/"):
+    full = filesystem_path(fp).resolve()
+    path = VaultPath(full)
+    if not path.text.lower().startswith(normalize_path(VAULT_ROOT.resolve()).lower() + "/"):
         return None
-    if any(s in full for s in SKIP_DIRS):
+    if path.matches(HARNESS_DIRS):
         return None
     try:
         with open(full, encoding="utf-8", errors="replace") as f:
@@ -98,7 +91,7 @@ def check(fp, tool_name=None):
 
     if not violations:
         return None
-    return ("[태그 검증 경고] " + pathlib.Path(fp).name + "\n"
+    return ("[태그 검증 경고] " + filesystem_path(fp).name + "\n"
             "위반 사항:" + "".join("\n" + v for v in violations) + "\n"
             "tag-validator 에이전트를 실행하여 태그를 정규화하세요.")
 

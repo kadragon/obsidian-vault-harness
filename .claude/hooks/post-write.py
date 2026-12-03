@@ -16,20 +16,25 @@ import json
 import pathlib
 import sys
 import traceback
+from typing import NamedTuple
 
 HOOKS = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HOOKS.parent / "lib"))
 from hook_io import emit, payload_fields
 
+class CheckEntry(NamedTuple):
+    filename: str
+
+
 CHECKS = (
-    ("check-todo-due-date.py", False),
-    ("check-tags.py", False),
-    ("check-template.py", False),
-    ("check-nested-delegation.py", False),
-    ("check-skill-doc.py", False),
-    ("check-bare-python.py", False),
-    ("check-project-hub-length.py", False),
-    ("check-folder-rules.py", True),
+    CheckEntry("check-todo-due-date.py"),
+    CheckEntry("check-tags.py"),
+    CheckEntry("check-template.py"),
+    CheckEntry("check-nested-delegation.py"),
+    CheckEntry("check-skill-doc.py"),
+    CheckEntry("check-bare-python.py"),
+    CheckEntry("check-project-hub-length.py"),
+    CheckEntry("check-folder-rules.py"),
 )
 
 
@@ -43,9 +48,8 @@ def load(filename: str):
 
 def run(fp: str, tool_name) -> list[str]:
     messages = []
-    for filename, write_only in CHECKS:
-        if write_only and tool_name != "Write":
-            continue
+    for entry in CHECKS:
+        filename = entry.filename
         try:
             msg = load(filename).check(fp, tool_name)
         except Exception as exc:  # noqa: BLE001 — surfaced below, never swallowed

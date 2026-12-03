@@ -8,6 +8,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
 from hook_io import run_standalone
+from vault_path import VaultPath, filesystem_path
 
 try:
     import note_rules
@@ -19,11 +20,14 @@ except ModuleNotFoundError:
 
 
 def check(fp, tool_name=None):
-    if note_rules is None or not fp or not fp.endswith(".md"):
+    if note_rules is None or not fp:
+        return None
+    path = VaultPath(fp)
+    if not path.is_markdown:
         return None
     violations = note_rules.check_file(fp)
     if violations:
-        return ("[GP#2 템플릿 경고] " + pathlib.Path(fp).name + "\n"
+        return ("[GP#2 템플릿 경고] " + filesystem_path(fp).name + "\n"
                 + "\n".join("  - " + v for v in violations))
     return None
 

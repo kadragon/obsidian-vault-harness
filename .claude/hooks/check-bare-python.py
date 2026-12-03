@@ -26,6 +26,7 @@ import pathlib
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
 from hook_io import run_standalone
+from vault_path import filesystem_path, relative_path
 
 SCAN_DIRS = (".claude", "docs")
 SCAN_SUFFIXES = (".md", ".sh", ".py")
@@ -90,7 +91,7 @@ def in_scope(path: pathlib.Path, root: pathlib.Path) -> bool:
     if path.suffix not in SCAN_SUFFIXES:
         return False
     try:
-        rel = path.resolve().relative_to(root)
+        rel = relative_path(path, root)
     except ValueError:
         return False
     return rel.parts and rel.parts[0] in SCAN_DIRS
@@ -183,7 +184,7 @@ def check(fp, tool_name=None):
     """훅 모드는 경고만 한다 — 못 읽거나 범위 밖이면 조용히 None."""
     if not isinstance(fp, str) or not fp:
         return None
-    path = pathlib.Path(fp)
+    path = filesystem_path(fp)
     if not path.is_file() or not in_scope(path, repo_root()):
         return None
     try:

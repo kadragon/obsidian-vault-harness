@@ -112,9 +112,10 @@ class Generators(unittest.TestCase):
 
 
 class FolderHookRule4(unittest.TestCase):
-    def hook(self, path):
-        r = subprocess.run([sys.executable, str(HOOK)], input=json.dumps({"tool_input": {"file_path": path}}),
-                           capture_output=True, text=True, encoding="utf-8")
+    def hook(self, path, tool="Write"):
+        payload = {"tool_name": tool, "tool_input": {"file_path": path}}
+        r = subprocess.run([sys.executable, str(HOOK)], input=json.dumps(payload),
+                           capture_output=True, text=True, encoding="utf-8", check=True)
         return json.loads(r.stdout)["hookSpecificOutput"]["additionalContext"] if r.stdout.strip() else ""
 
     def test_legacy_incident_name_warns(self):
@@ -122,6 +123,12 @@ class FolderHookRule4(unittest.TestCase):
 
     def test_legacy_free_improvement_name_warns(self):
         self.assertIn("파일명 규칙 위반", self.hook("C:/V/14_Changes/improvement/2026/하반기/수강신청 로그 개선.md"))
+
+    def test_standalone_folder_check_is_write_only(self):
+        path = "C:/V/90_Archive/archived.md"
+        self.assertIn("GP#4", self.hook(path))
+        self.assertEqual(self.hook(path, tool="Edit"), "")
+        self.assertEqual(self.hook(path, tool=None), "")
 
     def test_hook_delegates_to_change_naming_without_own_filename_regex(self):
         src = HOOK.read_text(encoding="utf-8")

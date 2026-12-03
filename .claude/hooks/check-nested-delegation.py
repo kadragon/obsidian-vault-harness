@@ -21,6 +21,7 @@ import json, re, sys, pathlib
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
 from hook_io import run_standalone
+from vault_path import VaultPath, filesystem_path
 
 # 이 볼트의 서브에이전트 이름 — 위임 지시 탐지 대상.
 # `.claude/agents/*.md` 에서 런타임에 유도한다. 하드코딩이면 에이전트를 추가할 때
@@ -75,8 +76,9 @@ NEGATION_PAT = re.compile(
 
 def is_subagent_facing(path: pathlib.Path) -> bool:
     # 상대경로로 들어와도 매칭되도록 절대경로로 정규화한다.
-    p = str(path.resolve()).replace("\\", "/")
-    if "/.claude/agents/" in p and p.endswith(".md"):
+    resolved = VaultPath(path.resolve())
+    p = resolved.text
+    if resolved.parts_after(".claude", "agents") and resolved.is_markdown:
         return True
     if p.endswith(("/references/action-branch.md", "/references/reference-branch.md")):
         return True
@@ -95,10 +97,10 @@ def is_subagent_facing(path: pathlib.Path) -> bool:
 
 
 def check(fp, tool_name=None):
-    if not fp or not fp.endswith(".md"):
+    if not fp or not VaultPath(fp).is_markdown:
         return None
 
-    path = pathlib.Path(fp)
+    path = filesystem_path(fp)
     if not path.is_file() or not is_subagent_facing(path):
         return None
 

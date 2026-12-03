@@ -20,6 +20,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
 from hook_io import run_standalone
+from vault_path import VaultPath, filesystem_path
 
 MAX_SKILL_LINES = 250
 MAX_REF_LINES = 350
@@ -34,8 +35,9 @@ BROKEN_SNIPPET_PAT = re.compile(r'(=\s*"$|^"\.join)')
 
 
 def is_skill_doc(path: pathlib.Path) -> bool:
-    p = str(path.resolve()).replace("\\", "/")
-    return "/.claude/skills/" in p and p.endswith(".md") and "/.pytest_cache/" not in p
+    resolved = VaultPath(path.resolve())
+    return (resolved.is_markdown and bool(resolved.parts_after(".claude", "skills"))
+            and not resolved.parts_after(".pytest_cache"))
 
 
 def lint_doc(path: pathlib.Path) -> list[str]:
@@ -91,7 +93,7 @@ def sweep(root: pathlib.Path) -> int:
 def check(fp, tool_name=None):
     if not fp:
         return None
-    path = pathlib.Path(fp)
+    path = filesystem_path(fp)
     if not path.is_file() or not is_skill_doc(path):
         return None
     hits = lint_doc(path)

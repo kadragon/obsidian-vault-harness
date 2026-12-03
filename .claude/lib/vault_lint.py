@@ -27,18 +27,20 @@ import os
 import pathlib
 import re
 import sys
-import unicodedata
 from collections import Counter, defaultdict
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import note_rules  # noqa: E402
+import vault_path  # noqa: E402
+from vault_path import ARCHIVE_DIR, HARNESS_DIRS, META_FILES, VaultPath, normalize_path
 
 # 전 검사 제외: 하네스·템플릿·미처리 수집함·불변 보관소
 #   90_Archive/는 orphan 57%(972건 중 554)로 신호가 아니라 소음이고, 폴더 규칙상
 #   파일 생성이 금지된 보관소라 고칠 대상도 아니다 (2026-08-25 사용자 결정).
-GLOBAL_SKIP = ("/.git/", "/.obsidian/", "/.claude/", "/docs/", "/99_Template/",
-               "/90_Archive/", "/01_Inbox/", "/tmp/", "/__pycache__/",
-               "/_work", "backlog.md", "tasks.md", "AGENTS.md", "CLAUDE.md", "README.md")
+GLOBAL_SKIP = ("/.git/", "/.obsidian/", *HARNESS_DIRS, ARCHIVE_DIR, "/01_Inbox/",
+               "/tmp/", "/__pycache__/", "/_work", *META_FILES, "README.md")
+INDEX_SKIP = ("/.git/", "/.obsidian/", "/__pycache__/", "/.trash/", "/.stversions/")
+LINT_TEMPLATE_SKIP = tuple(s for s in note_rules.HOOK_SKIP if s not in ("/_Wiki/", "/_Sources/"))
 
 # orphan 검사 대상 폴더 — 실측 orphan율 10% 안팎이라 부재가 위반으로 읽히는 갈래만 넣는다.
 #   `10_Areas/`(30%)·`14_Changes/`(38%)는 원래 잎 노트라 generic orphan이 다수 오탐이 된다.
@@ -65,10 +67,6 @@ FENCE_RE = re.compile(r'```.*?```', re.DOTALL)
 INLINE_RE = re.compile(r'`[^`\n]*`')
 
 
-def norm(s):
-    return unicodedata.normalize("NFC", str(s).replace("\\", "/"))
-
-
 def collect(root):
     """볼트 파일 인덱스.
 
@@ -80,31 +78,30 @@ def collect(root):
     """
     lint_notes, all_notes, assets = [], [], []
     for r, dirs, files in os.walk(root):
-        rel = norm(os.path.relpath(r, root))
+        rel = normalize_path(os.path.relpath(r, root))
         rel = "" if rel == "." else rel + "/"
         # `.trash/`는 Obsidian 휴지통이라 해석 인덱스에서도 뺀다 — 삭제된 사본이 남아
         # 살아 있는 노트와 이름이 겹치면 ambiguous 오탐이 된다.
         # `.stversions/`(Syncthing 옛 버전)도 같은 이유 — 미제외 시 발견의 96%가 이 사본이었다
         # (실측 2026-11-12: 2,663건 중 2,569건).
-        if any(s in "/" + rel for s in ("/.git/", "/.obsidian/", "/__pycache__/", "/.trash/",
-                                         "/.stversions/")):
+        if VaultPath(rel).matches(INDEX_SKIP):
             dirs[:] = []
             continue
         for x in files:
-            p = norm(rel + x)
-            if not x.endswith(".md"):
-                assets.append(p)
+            path = VaultPath(rel + x)
+            if not path.is_markdown:
+                assets.append(path.text)
                 continue
-            all_notes.append(p)
-            if not any(s in "/" + p for s in GLOBAL_SKIP):
-                lint_notes.append(p)
+            all_notes.append(path.text)
+            if not path.matches(GLOBAL_SKIP):
+                lint_notes.append(path.text)
     return lint_notes, all_notes, assets
 
 
 def link_target(raw):
     """`[[폴더/노트#헤딩|별칭]]` → `폴더/노트`. 빈 링크는 None (템플릿 검사 소관)."""
     t = raw.split("|")[0].split("#")[0].split("^")[0].strip()
-    return norm(t) or None
+    return normalize_path(t) or None
 
 
 def build(root, paths):
@@ -220,10 +217,8 @@ def run(root, checks):
     if "template" in checks:
         # 훅과 같은 규칙, 넓은 범위. `_Wiki/`·`_Sources/`는 note_rules의 NOTE_FOLDERS가
         # 아니므로 embed·빈 wikilink만 걸린다 — 문서 규격 검사는 contracts.md 기반으로 별도.
-        lint_skip = tuple(s for s in note_rules.HOOK_SKIP
-                          if s not in ("/_Wiki/", "/_Sources/"))
         for p in note_paths:
-            for v in note_rules.check(p, text[p], skip=lint_skip):
+            for v in note_rules.check(p, text[p], skip=LINT_TEMPLATE_SKIP):
                 findings.append(dict(check="template", path=p, line=0, detail=v))
 
     findings.sort(key=lambda f: (ALL_CHECKS.index(f["check"]), f["path"], f["line"]))
@@ -234,13 +229,13 @@ def rules_digest():
     """Reject snapshots from different lint or template rules."""
     source = pathlib.Path(__file__).read_text(encoding="utf-8")
     rules = "".join(pathlib.Path(m.__file__).read_text(encoding="utf-8")
-                    for m in (note_rules, note_rules.change_naming))
+                    for m in (note_rules, note_rules.change_naming, vault_path))
     return hashlib.sha256((source + rules).encode("utf-8")).hexdigest()
 
 
 def finding_key(finding):
     # Moving a finding down the page does not create a regression.
-    return finding["check"], norm(finding["path"]), finding["detail"]
+    return finding["check"], normalize_path(finding["path"]), finding["detail"]
 
 
 def compare_baseline(findings, baseline_path, checks):
