@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import os
+import runpy
+import shlex
 import shutil
 import subprocess
 import sys
@@ -60,6 +62,50 @@ class PostWriteTest(unittest.TestCase):
 
     def tearDown(self):
         self._tmp.cleanup()
+
+    def test_markdownlint_is_registered_as_a_separate_hook(self):
+        settings = json.loads((CLAUDE / "settings.json").read_text(encoding="utf-8"))
+        registrations = settings["hooks"]["PostToolUse"]
+        for tool in ("Write", "Edit"):
+            commands = [shlex.split(hook["command"]) for entry in registrations
+                        if tool in entry["matcher"].split("|") for hook in entry["hooks"]
+                        if hook["type"] == "command"]
+            self.assertIn(["python3", "$CLAUDE_PROJECT_DIR/.claude/hooks/check-markdownlint.py"],
+                          commands)
+        checks = runpy.run_path(str(CLAUDE / "hooks" / "post-write.py"))["CHECKS"]
+        self.assertNotIn("check-markdownlint.py", {entry.filename for entry in checks})
+
+    def test_tag_hook_uses_validator_verdicts(self):
+        validator = self.vault / ".claude/lib/validate_tag.py"
+        validator.write_text(
+            "from types import SimpleNamespace\n"
+            "def validate(tag):\n"
+            "    verdict = dict(valid=tag == '#업무/학사/invalid', original=tag,\n"
+            "                   normalized='#업무/대체', issues=['stub verdict'])\n"
+            "    return SimpleNamespace(to_dict=lambda: verdict)\n",
+            encoding="utf-8",
+        )
+        msg = run_runner(self.vault, "note.md", "#업무/학사/invalid\n#업무/학사\n")
+        self.assertIn("#업무/학사 → #업무/대체", msg)
+        self.assertIn("stub verdict", msg)
+        self.assertNotIn("#업무/학사/invalid", msg)
+
+    @unittest.skipUnless(shutil.which("bash") and shutil.which("python3"), "requires Bash and python3")
+    def test_legacy_tag_entry_point_matches_python_stdout(self):
+        hooks = self.vault / ".claude/hooks"
+        note = self.vault / "note.md"
+        note.write_text(BAD_TAGS, encoding="utf-8")
+        payload = json.dumps({"tool_name": "Write", "tool_input": {"file_path": str(note)}})
+        env = {**os.environ, "CLAUDE_PROJECT_DIR": str(self.vault)}
+        python = subprocess.run([sys.executable, str(hooks / "check-tags.py")], input=payload,
+                                capture_output=True, encoding="utf-8", env=env, timeout=30)
+        bash = subprocess.run(["bash", str(hooks / "validate-tags.sh")], input=payload,
+                              capture_output=True, encoding="utf-8", env=env, timeout=30)
+        self.assertEqual(python.returncode, 0, python.stderr)
+        self.assertIn("[태그 검증 경고]",
+                      json.loads(python.stdout)["hookSpecificOutput"]["additionalContext"])
+        self.assertEqual(bash.returncode, 0, bash.stderr)
+        self.assertEqual(bash.stdout, python.stdout)
 
     def test_clean_note_is_silent(self):
         self.assertEqual(run_runner(self.vault, "10_Areas/학사/n.md",
@@ -129,6 +175,10 @@ class PostWriteTest(unittest.TestCase):
         self.assertEqual(run_runner(self.vault, rel, "# a\n", tool="Edit"), "")
         self.assertIn("90_Archive/ 에 직접 파일 생성 금지",
                       run_runner(self.vault, rel, "# a\n", tool="Write"))
+
+    def test_fresh_attachment_wrapper_has_write_grace_period(self):
+        msg = run_runner(self.vault, "10_Areas/학사/wrapper/_wrapper.md", "# a\n", tool="Write")
+        self.assertNotIn("무첨부 래퍼 폴더", msg)
 
     def test_non_markdown_and_missing_file_are_silent(self):
         self.assertEqual(run_runner(self.vault, "10_Areas/학사/a.txt", BAD_TAGS), "")

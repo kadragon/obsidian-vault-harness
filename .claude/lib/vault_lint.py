@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """볼트 전수 lint — 읽기 전용, 결정론적. 쓰기·수정은 절대 하지 않는다.
 
-훅(`check-template.py`)은 쓰기 시점 단건만 본다. Bash `sed -i`·스크립트 대량 변경과
-링크 그래프(deadlink·orphan)는 훅이 구조적으로 못 잡으므로 여기서 전수로 본다.
-템플릿·frontmatter 규칙은 재구현하지 않고 `note_rules.check()`를 호출한다 (SSOT 1개).
+훅은 쓰기 시점 단건만 본다. Bash `sed -i`·스크립트 대량 변경과
+링크 그래프(deadlink·orphan)는 여기서 전수로 본다.
+템플릿, 태그, 할 일 날짜, 폴더 규칙은 쓰기 훅과 공유한다.
 
 검사:
   deadlink    [[대상]]이 어떤 파일로도 해석되지 않음
   ambiguous   경로 미지정 링크가 같은 이름의 노트 2건 이상에 걸림
   orphan      inbound 링크 0 (관행상 잎 노트인 폴더는 대상에서 제외 — ORPHAN_SCOPE)
   template    note_rules 위반 (embed·frontmatter·status·앵커·태그)
+  tag         태그 형식·등록 영역·본문 배치
+  due-date    할 일 날짜 표기·유효성
+  folder      프로젝트·업무 폴더 구조와 변경 노트 파일명
 
 사용:
   python3 .claude/lib/vault_lint.py                    # 전체, 텍스트 요약
@@ -28,11 +31,16 @@ import pathlib
 import re
 import sys
 from collections import Counter, defaultdict
+from functools import partial
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import due_date_rules  # noqa: E402
+import folder_rules  # noqa: E402
 import note_rules  # noqa: E402
+import tag_rules  # noqa: E402
+import validate_tag  # noqa: E402
 import vault_path  # noqa: E402
-from vault_path import ARCHIVE_DIR, HARNESS_DIRS, META_FILES, VaultPath, normalize_path
+from vault_path import ARCHIVE_DIR, HARNESS_DIRS, HOOK_SKIP, META_FILES, VaultPath, normalize_path
 
 # 전 검사 제외: 하네스·템플릿·미처리 수집함·불변 보관소
 #   90_Archive/는 orphan 57%(972건 중 554)로 신호가 아니라 소음이고, 폴더 규칙상
@@ -52,7 +60,7 @@ ORPHAN_SCOPE = ("_Wiki/", "_Sources/", "12_Projects/", "11_Routines/", "20_Train
 #   기계화하면 다수가 오탐 — `check-template.py`가 과업심의 서식에서 겪은 것과 같은 실패.
 ORPHAN_EXCEPT = ("_Wiki/entities/",)
 
-CHECKS = ("deadlink", "ambiguous", "orphan", "template")
+CHECKS = ("deadlink", "ambiguous", "orphan", "template", "tag", "due-date", "folder")
 # opt-in 검사 — 기본 실행에서 뺀다. 계약(`_Wiki/contracts.md` → Operational MOC 역방향)이
 #   요구하지만 실측 누락 271/329(82%)이라 기본에 넣으면 리포트를 덮는다. 백필은 별건.
 OPTIONAL_CHECKS = ("moc-backlink",)
@@ -115,6 +123,7 @@ def build(root, paths):
 
 
 def run(root, checks):
+    root = pathlib.Path(root)
     note_paths, all_notes, asset_paths = collect(root)
     text = build(root, note_paths)
 
@@ -221,15 +230,37 @@ def run(root, checks):
             for v in note_rules.check(p, text[p], skip=LINT_TEMPLATE_SKIP):
                 findings.append(dict(check="template", path=p, line=0, detail=v))
 
+    if "tag" in checks:
+        validate = partial(validate_tag.validate, allowed_areas=validate_tag.discover_allowed_areas(root))
+        for p in note_paths:
+            for detail in tag_rules.check(VaultPath(p), text[p], validate):
+                findings.append(dict(check="tag", path=p, line=0, detail=detail.strip()))
+
+    if "due-date" in checks:
+        for p in note_paths:
+            for line, detail in due_date_rules.check(VaultPath(p), text[p]):
+                findings.append(dict(check="due-date", path=p, line=line, detail=detail.strip()))
+
+    if "folder" in checks:
+        for p in note_paths:
+            path = VaultPath(p)
+            if path.matches_hook_exclusions(HOOK_SKIP):
+                continue
+            unattached = (folder_rules.is_area_wrapper(path)
+                          and folder_rules.wrapper_without_attachments((root / p).parent))
+            for detail in folder_rules.check(path, unattached_wrapper=unattached):
+                findings.append(dict(check="folder", path=p, line=0, detail=detail))
+
     findings.sort(key=lambda f: (ALL_CHECKS.index(f["check"]), f["path"], f["line"]))
     return findings, len(note_paths)
 
 
 def rules_digest():
-    """Reject snapshots from different lint or template rules."""
+    """Reject snapshots from different lint rules."""
     source = pathlib.Path(__file__).read_text(encoding="utf-8")
     rules = "".join(pathlib.Path(m.__file__).read_text(encoding="utf-8")
-                    for m in (note_rules, note_rules.change_naming, vault_path))
+                    for m in (note_rules, note_rules.change_naming, vault_path,
+                              tag_rules, validate_tag, due_date_rules, folder_rules))
     return hashlib.sha256((source + rules).encode("utf-8")).hexdigest()
 
 

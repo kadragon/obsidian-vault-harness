@@ -23,7 +23,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 
-def _discover_allowed_areas() -> set[str] | None:
+def discover_allowed_areas(vault: Path | None = None) -> set[str] | None:
     """Derive the allowed `#업무/{area}` set at runtime.
 
     Two registries, unioned (2026-08-25):
@@ -36,15 +36,18 @@ def _discover_allowed_areas() -> set[str] | None:
     폴더는 "지금 진행 중인가"를 나타낼 뿐이다. 빈 폴더를 만들어 맞추는 것은 폴더 규칙과
     어긋나므로 검증기 쪽을 넓힌다.
 
-    Resolve the vault robustly via $CLAUDE_PROJECT_DIR, else walk up from this
+    Use the selected vault when supplied. Otherwise, resolve the vault via $CLAUDE_PROJECT_DIR, else walk up from this
     script's location. Return None if neither registry can be read so the caller
     can degrade gracefully (skip the unknown-area check rather than fail).
     """
-    roots: list[Path] = []
-    env = os.environ.get("CLAUDE_PROJECT_DIR")
-    if env:
-        roots.append(Path(env))
-    roots.extend(Path(__file__).resolve().parents)
+    if vault is not None:
+        roots = [vault]
+    else:
+        roots = []
+        env = os.environ.get("CLAUDE_PROJECT_DIR")
+        if env:
+            roots.append(Path(env))
+        roots.extend(Path(__file__).resolve().parents)
 
     names: set[str] = set()
     for root in roots:
@@ -66,7 +69,7 @@ def _discover_allowed_areas() -> set[str] | None:
 
 
 # None ⇒ 10_Areas/ unavailable ⇒ unknown-area check is skipped (graceful degrade).
-ALLOWED_AREAS = _discover_allowed_areas()
+ALLOWED_AREAS = discover_allowed_areas()
 
 FORBIDDEN_PREFIXES = ("인트라넷/", "부속/", "학사/", "공통/", "시스템/")
 
@@ -112,7 +115,7 @@ class Result:
         return asdict(self)
 
 
-def normalize_upmu(tag: str) -> Result:
+def normalize_upmu(tag: str, *, allowed_areas: set[str] | None = ALLOWED_AREAS) -> Result:
     """Normalize a #업무/... tag."""
     issues: list[str] = []
     normalized = tag.strip()
@@ -150,7 +153,7 @@ def normalize_upmu(tag: str) -> Result:
         return Result(tag, normalized, False, issues)
 
     area = unicodedata.normalize("NFC", parts[1])
-    if ALLOWED_AREAS is not None and area not in ALLOWED_AREAS:
+    if allowed_areas is not None and area not in allowed_areas:
         issues.append(f"unknown area '{area}' (neither a 10_Areas/ folder nor a _Wiki/topics/{area}-운영-MOC.md)")
         return Result(tag, normalized, False, issues)
 
@@ -213,10 +216,10 @@ def normalize_buseo(tag: str) -> Result:
     return Result(tag, normalized, valid, issues)
 
 
-def validate(tag: str) -> Result:
+def validate(tag: str, *, allowed_areas: set[str] | None = ALLOWED_AREAS) -> Result:
     tag = tag.strip()
     if tag.startswith("#업무"):
-        return normalize_upmu(tag)
+        return normalize_upmu(tag, allowed_areas=allowed_areas)
     if tag.startswith("#부서"):
         return normalize_buseo(tag)
     return Result(tag, tag, False, ["unsupported tag family (expected #업무 or #부서)"])

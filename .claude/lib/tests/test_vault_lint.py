@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Regression tests for read-only lint baseline comparisons."""
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -25,11 +26,12 @@ class BaselineTests(unittest.TestCase):
     def run_cli(self, *args, check="deadlink", fmt="json"):
         return subprocess.run(
             [sys.executable, str(SCRIPT), "--vault", str(self.root),
-             "--check", check, "--format", fmt, *args],
-            capture_output=True, text=True, encoding="utf-8", timeout=30)
+             *(["--check", check] if check else []), "--format", fmt, *args],
+            capture_output=True, text=True, encoding="utf-8", timeout=30,
+            env={**os.environ, "CLAUDE_PROJECT_DIR": str(self.tmp.name)})
 
-    def snapshot(self):
-        r = self.run_cli()
+    def snapshot(self, **kwargs):
+        r = self.run_cli(**kwargs)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.baseline.write_text(r.stdout, encoding="utf-8")
         return json.loads(r.stdout)
@@ -132,6 +134,45 @@ class BaselineTests(unittest.TestCase):
 
     def test_without_baseline_strict_still_fails(self):
         self.assertEqual(self.run_cli("--strict").returncode, 1)
+
+    def test_default_shared_rules_and_baseline(self):
+        def write(rel, text=""):
+            path = self.root / rel
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+
+        write("12_Projects/loose.md", "#업무/known\n#업무/unknown\n- [ ] 작업 📅 TBD\n")
+        write("10_Areas/known/bare/_bare.md")
+        write("10_Areas/known/deep/extra/note.md")
+        write("10_Areas/known/attached/_attached.md")
+        write("10_Areas/known/attached/sub/document.PDF")
+        write("10_Areas/known/multi/first.md")
+        write("10_Areas/known/multi/second.md")
+        write("14_Changes/incident/bad.md")
+        write("90_Archive/12_Projects/old.md", "#업무/unknown\n- [ ] 작업\n")
+        write(".trash/10_Areas/old/bare/_bare.md", "#업무/unknown\n- [ ] 작업\n")
+        write("20_Training/course.md", "- [ ] 작업\n")
+
+        report = self.snapshot(check=None)
+        self.assertEqual(report["counts"]["tag"], 1)
+        self.assertEqual(report["counts"]["due-date"], 1)
+        tag, = [f for f in report["findings"] if f["check"] == "tag"]
+        due, = [f for f in report["findings"] if f["check"] == "due-date"]
+        self.assertIn("unknown area 'unknown'", tag["detail"])
+        self.assertEqual(due["line"], 3)
+        self.assertIn("📅 값 'TBD'", due["detail"])
+        self.assertCountEqual(
+            [f["path"] for f in report["findings"] if f["check"] == "folder"],
+            ["12_Projects/loose.md", "10_Areas/known/bare/_bare.md",
+             "10_Areas/known/deep/extra/note.md", "14_Changes/incident/bad.md"],
+        )
+        r = self.compare(check=None)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout)["findings"], [])
+        write("12_Projects/loose.md", "#업무/other\n")
+        r = self.compare(check=None)
+        self.assertEqual(r.returncode, 1, r.stderr)
+        self.assertEqual(json.loads(r.stdout)["counts"], {"tag": 1})
 
     def test_rules_digest_and_counts_mismatch_rejected(self):
         report = self.snapshot()

@@ -9,8 +9,6 @@
 # package against the registry on every call (~5 s per edit); the local copy starts in ~1 s.
 # The copy lives outside the vault (the vault is Syncthing-synced across OSes) and is
 # installed lazily on first use; a failed install is not retried for FAIL_RETRY_SECONDS.
-# Kept as its own hook (not inside post-write.py) so the Node process runs in parallel
-# with the in-process Python checks.
 from __future__ import annotations
 
 import os
