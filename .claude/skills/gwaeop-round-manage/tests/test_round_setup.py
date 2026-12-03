@@ -329,12 +329,16 @@ class HwpxScriptsTests(unittest.TestCase):
             claude.mkdir(parents=True)
             legacy.mkdir(parents=True)
             (claude / "text.py").touch()
+            (claude / "_common.py").touch()
             (legacy / "validate.py").touch()
             with mock.patch.dict("os.environ", {"HOME": td, "USERPROFILE": td}):
                 self.assertEqual(rs.find_hwpx_scripts("validate.py"), legacy)
                 self.assertEqual(rs.find_hwpx_scripts("text.py"), claude)
                 with self.assertRaises(SystemExit):
                     rs.find_hwpx_scripts("validate.py", "text.py")
+                (claude / "validate.py").touch()
+                (claude / "_common.py").unlink()
+                self.assertEqual(rs.find_hwpx_scripts("validate.py"), legacy)
 
 
 class DiffFinalTests(unittest.TestCase):

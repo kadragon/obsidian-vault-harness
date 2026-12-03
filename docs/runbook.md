@@ -209,8 +209,8 @@ the commands read notes without editing them.
 `hwpx_text.py` looks for `scripts/text.py` under `~/.claude/skills/hwpx`, then
 `~/.agents/skills/hwpx`. It falls back to the legacy Claude marketplace, Claude
 cache and Codex cache locations, in that order. Each command selects an installation
-that provides its required scripts. Legacy cache versions use natural ordering.
-Regression checks:
+that provides its required scripts. Synced Python tools also require the bundled
+`_common.py` module. Legacy cache versions use natural ordering. Regression checks:
 
 ```bash
 python3 .claude/lib/tests/test_hwpx_text.py

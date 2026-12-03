@@ -188,6 +188,7 @@ class HwpxToolPathTests(unittest.TestCase):
             p = home / rel
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text("", encoding="utf-8")
+            p.with_name("_common.py").touch()
         saved = {k: os.environ.get(k) for k in ("HOME", "USERPROFILE")}
         os.environ["HOME"] = os.environ["USERPROFILE"] = str(home)
         try:

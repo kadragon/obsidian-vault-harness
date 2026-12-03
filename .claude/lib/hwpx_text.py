@@ -37,9 +37,12 @@ LEGACY_HWPX_GLOBS = [
 def find_scripts_dir(first_script: str, *other_scripts: str) -> str | None:
     """Find one HWPX installation containing every requested script."""
     required_scripts = (first_script, *other_scripts)
+    synced_files = required_scripts
+    if any(name.endswith(".py") for name in required_scripts):
+        synced_files += ("_common.py",)
     for path in HWPX_SKILL_DIRS:
         directory = os.path.expanduser(path)
-        if all(os.path.isfile(os.path.join(directory, name)) for name in required_scripts):
+        if all(os.path.isfile(os.path.join(directory, name)) for name in synced_files):
             return directory
     for pattern in LEGACY_HWPX_GLOBS:
         # Natural sort so cache version 0.10.0 outranks 0.9.0.

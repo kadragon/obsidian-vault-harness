@@ -39,6 +39,8 @@ class HwpxTextCliTests(unittest.TestCase):
         p = self.home / rel
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(body, encoding="utf-8")
+        if rel in (CLAUDE_SKILL, AGENTS_SKILL):
+            p.with_name("_common.py").touch()
         return p
 
     def _run(self, *args: str) -> subprocess.CompletedProcess:
@@ -57,6 +59,13 @@ class HwpxTextCliTests(unittest.TestCase):
         (self.home / CLAUDE_SKILL).parent.mkdir(parents=True)
         self._tool(AGENTS_SKILL, OK_TOOL)
         self._tool(MARKET, FAIL_TOOL)
+        r = self._run(str(self.src))
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_agents_skill_is_used_if_claude_local_module_is_missing(self):
+        claude = self._tool(CLAUDE_SKILL, FAIL_TOOL)
+        claude.with_name("_common.py").unlink()
+        self._tool(AGENTS_SKILL, OK_TOOL)
         r = self._run(str(self.src))
         self.assertEqual(r.returncode, 0, r.stderr)
 
