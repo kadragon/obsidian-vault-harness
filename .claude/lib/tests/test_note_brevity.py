@@ -87,7 +87,7 @@ def test_subheadings_and_thematic_breaks_do_not_count_as_content_lines():
     body = BASE.replace("> - 파일 선택을 취소할 수 있습니다.",
                         "### 세부\n> - 파일 선택을 취소할 수 있습니다.")
     assert warnings(WORK, body.replace("> - 취소 시 기존 자료", "> ---\n> - 취소 시 기존 자료")) == []
-    too_many = body.replace("## 할 일", "---\n- 네 번째 사실입니다.\n## 할 일")
+    too_many = body.replace("## 할 일", "* * *\n- 네 번째 사실입니다.\n## 할 일")
     assert any("현황" in msg for msg in warnings(WORK, too_many))
 
 

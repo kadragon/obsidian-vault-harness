@@ -105,7 +105,7 @@ def test_document_number_alone_matches_office_ending_in_cheo(tmp_path):
 def test_system_name_followed_by_korean_particle_preserves_local_issue_match(tmp_path):
     note(tmp_path, "10_Areas/학사/기존.md", "# PATIS에서 수정\nPR #9")
     note(tmp_path, "10_Areas/학사/연계.md", "# PATIS연계서비스\nPR #9")
-    rows = candidates(tmp_path, "# PATIS의 변경\n#업무/학사\nPR #9")
+    rows = candidates(tmp_path, "# PATIS에만 적용\n#업무/학사\nPR #9")
     assert kinds(rows[0])["issue_pr"] == ["pr#9"]
     assert "issue_pr" not in kinds(rows[1])
 
@@ -140,3 +140,17 @@ def test_incomplete_person_tag_matches_department_only(tmp_path):
     note(tmp_path, "12_Projects/예시/기존.md", "#부서/테스트처/주무관_", type_="project")
     rows = candidates(tmp_path, "#부서/테스트처/주무관_")
     assert kinds(rows[0]) == {"department": ["테스트처"]}
+
+
+def test_department_assistant_tags_match_at_four_levels(tmp_path):
+    tag = "#부서/학과/테스트학과/조교_홍길동"
+    note(tmp_path, "12_Projects/예시/조교.md", tag, type_="project")
+    rows = candidates(tmp_path, tag)
+    assert kinds(rows[0])["person"] == ["학과/테스트학과/조교_홍길동"]
+
+
+def test_primary_date_and_dated_reference_with_same_number_both_match(tmp_path):
+    note(tmp_path, "12_Projects/예시/전년도.md", "테스트팀-9(2025. 5. 12.)", type_="project")
+    note(tmp_path, "12_Projects/예시/올해.md", "테스트팀-9(2026. 5. 12.)", type_="project")
+    draft = "---\ndoc_date: 2026-05-12\n---\n문서번호: 테스트팀-9\n전년도: 테스트팀-9(2025. 5. 12.)"
+    assert {Path(row["path"]).stem for row in candidates(tmp_path, draft)} == {"전년도", "올해"}

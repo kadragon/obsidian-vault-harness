@@ -187,7 +187,7 @@ def _concise_sections(body):
         if not section:
             continue
         value = re.sub(r"^\s*> ?", "", line).strip()
-        if re.fullmatch(r"(?:-{3,}|\*{3,}|_{3,})", value):
+        if re.fullmatch(r"([-*_])(?:[ \t]*\1){2,}", value):
             continue
         if re.match(r"^\[!\w+\]", value):
             if section == "outcome":

@@ -21,7 +21,8 @@ WIKI_RE = re.compile(r"\[\[([^\]\n#|]+)(?:[#|][^\]\n]*)?\]\]")
 SCREEN_RE = re.compile(rf"(?<!\w){SCREEN_ID_RE.pattern}(?!\w)", re.IGNORECASE)
 SYSTEM_RE = re.compile(
     r"(?<![\w/.-])(" + "|".join(map(re.escape, SYSTEMS))
-    + r")(?:에서는|에서도|에서|에는|에도|으로|의|에|은|는|이|가|을|를|와|과|로|도|만)?(?![\w/.-])",
+    + r")(?:(?:에서|으로|에게|까지|부터|처럼|보다|와|과|로|에)(?:의|는|도|만)?|[은는이가을를도만의])?"
+      r"(?![\w/.-])",
     re.IGNORECASE,
 )
 REF_URL_RE = re.compile(
@@ -56,7 +57,8 @@ def extract(text: str, path: Path | None = None, domain: str = "") -> Signals:
     fields = {key: set() for key in SCORE}
     departments = {value for kind, value in tags if kind == "부서"}
     fields["department"] = {value.split("/")[0] for value in departments}
-    fields["person"] = {value for value in departments if re.fullmatch(r"[^/]+/[^/]+_[^_/]+", value)}
+    fields["person"] = {value for value in departments
+                        if "/" in value and re.fullmatch(r"[^_].*_[^_]+", value.rsplit("/", 1)[-1])}
     fields["domain_moc"] = {value.split("/")[0] for kind, value in tags if kind == "업무"}
     fields["domain_moc"].update(
         Path(target).stem.removesuffix(MOC_SUFFIX)
@@ -87,13 +89,16 @@ def extract(text: str, path: Path | None = None, domain: str = "") -> Signals:
     doc_date = _fm_scalar(fm, "doc_date") or ""
     known_year = doc_date[:4] if re.fullmatch(r"20\d{2}-\d\d-\d\d", doc_date) else ""
     doc_numbers = DOC_RE.findall(visible)
+    undated = set()
     for office, number, year in doc_numbers:
-        years = doc_years.setdefault(f"{office}-{number}", set())
+        key = f"{office}-{number}"
+        years = doc_years.setdefault(key, set())
         if year:
             years.add(year)
-    unknown_years = [years for years in doc_years.values() if not years]
-    if known_year and len(unknown_years) == 1:
-        unknown_years[0].add(known_year)
+        else:
+            undated.add(key)
+    if known_year and len(undated) == 1:
+        doc_years[next(iter(undated))].add(known_year)
     return Signals(fields, doc_years, unscoped)
 
 
