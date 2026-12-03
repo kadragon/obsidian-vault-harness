@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract text from a .hwpx file through the installed prod:hwpx ``text.py``.
+"""Extract text from a .hwpx file through the installed hwpx ``text.py``.
 
 Shared by gwaeop-simui-review ``extract_bundle.py`` and the inbox-process reference
 branch so both entry points resolve the same tool the same way. stdlib only.
@@ -23,7 +23,11 @@ import sys
 import tempfile
 
 # Expanded per call, not at import, so HOME/USERPROFILE overrides take effect.
-HWPX_GLOBS = [
+HWPX_SKILL_PATHS = (
+    "~/.claude/skills/hwpx/scripts/text.py",
+    "~/.agents/skills/hwpx/scripts/text.py",
+)
+LEGACY_HWPX_GLOBS = [
     "~/.claude/plugins/marketplaces/*/prod/skills/hwpx/scripts/text.py",
     "~/.claude/plugins/cache/*/prod/*/skills/hwpx/scripts/text.py",
     "~/.codex/plugins/cache/*/prod/*/skills/hwpx/scripts/text.py",
@@ -31,8 +35,12 @@ HWPX_GLOBS = [
 
 
 def find_text_py() -> str | None:
-    """Prefer Claude marketplace, Claude cache, then Codex cache; newest per tier."""
-    for pattern in HWPX_GLOBS:
+    """Prefer synced skills, then legacy plugin locations (newest per tier)."""
+    for path in HWPX_SKILL_PATHS:
+        text_py = os.path.expanduser(path)
+        if os.path.isfile(text_py):
+            return text_py
+    for pattern in LEGACY_HWPX_GLOBS:
         # Natural sort so cache version 0.10.0 outranks 0.9.0.
         hits = sorted(glob.glob(os.path.expanduser(pattern)),
                       key=lambda p: [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", p)])
@@ -42,7 +50,7 @@ def find_text_py() -> str | None:
 
 
 def find_scripts_dir() -> str | None:
-    """The prod:hwpx ``scripts/`` folder holding ``text.py`` and its sibling tools."""
+    """The hwpx skill's ``scripts/`` folder holding ``text.py`` and its sibling tools."""
     text_py = find_text_py()
     return os.path.dirname(text_py) if text_py else None
 
@@ -95,7 +103,7 @@ def main(argv: list[str] | None = None) -> int:
         return 3
     text_py = find_text_py()
     if not text_py:
-        print("UNVERIFIED: prod:hwpx text.py not found (plugin not installed)", file=sys.stderr)
+        print("UNVERIFIED: hwpx skill's scripts/text.py not found", file=sys.stderr)
         return 3
 
     if args.out:

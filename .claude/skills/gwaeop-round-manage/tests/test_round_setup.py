@@ -311,9 +311,9 @@ class BundleArgTests(unittest.TestCase):
 
 
 class HwpxScriptsTests(unittest.TestCase):
-    def test_codex_cache_tier_is_found(self):
+    def test_agents_skill_scripts_are_found(self):
         with tempfile.TemporaryDirectory() as td:
-            scripts = Path(td) / ".codex/plugins/cache/m/prod/1.0.0/skills/hwpx/scripts"
+            scripts = Path(td) / ".agents/skills/hwpx/scripts"
             scripts.mkdir(parents=True)
             (scripts / "text.py").write_text("")
             with mock.patch.dict("os.environ", {"HOME": td, "USERPROFILE": td}):

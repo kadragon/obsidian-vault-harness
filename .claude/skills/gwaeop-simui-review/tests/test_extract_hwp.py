@@ -180,10 +180,10 @@ class XlsTextTests(unittest.TestCase):
 
 
 class HwpxToolPathTests(unittest.TestCase):
-    """prod:hwpx text.py 해석 순서를 고정한다 — marketplaces 우선, 없으면 cache 최신 버전, 둘 다 없으면 None."""
+    """The bundle extractor uses the shared installed HWPX tool lookup."""
 
-    MARKET = ".claude/plugins/marketplaces/kadragon/prod/skills/hwpx/scripts/text.py"
-    CACHE = ".claude/plugins/cache/kadragon/prod/{ver}/skills/hwpx/scripts/text.py"
+    CLAUDE_SKILL = ".claude/skills/hwpx/scripts/text.py"
+    AGENTS_SKILL = ".agents/skills/hwpx/scripts/text.py"
 
     def _resolve(self, home: Path, rels: list[str]) -> str | None:
         for rel in rels:
@@ -205,15 +205,17 @@ class HwpxToolPathTests(unittest.TestCase):
                 else:
                     os.environ[k] = v
 
-    def test_marketplaces_wins_over_cache(self):
+    def test_claude_skill_is_found(self):
         with tempfile.TemporaryDirectory() as tmp:
-            got = self._resolve(Path(tmp), [self.MARKET, self.CACHE.format(ver="0.9.0")])
-            self.assertEqual(Path(got), Path(tmp) / self.MARKET)
+            got = self._resolve(Path(tmp), [self.CLAUDE_SKILL])
+            self.assertIsNotNone(got)
+            self.assertEqual(Path(got), Path(tmp) / self.CLAUDE_SKILL)
 
-    def test_cache_fallback_picks_latest(self):
+    def test_agents_skill_is_found(self):
         with tempfile.TemporaryDirectory() as tmp:
-            got = self._resolve(Path(tmp), [self.CACHE.format(ver="0.8.0"), self.CACHE.format(ver="0.9.0")])
-            self.assertEqual(Path(got), Path(tmp) / self.CACHE.format(ver="0.9.0"))
+            got = self._resolve(Path(tmp), [self.AGENTS_SKILL])
+            self.assertIsNotNone(got)
+            self.assertEqual(Path(got), Path(tmp) / self.AGENTS_SKILL)
 
     def test_missing_tool_is_none(self):
         with tempfile.TemporaryDirectory() as tmp:

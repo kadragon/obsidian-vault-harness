@@ -34,7 +34,7 @@ A specialist assigned to produce a note owns its file through completion and ret
 | 과업심의 회차 운영 (셋팅·서류 생성·통합본·결과 기입·붙임) | `gwaeop-round-manage` skill | 회차 폴더 + `_round.json` |
 | Status open→closed sync needed | `status-sync` skill | — |
 | Syncthing conflict files present | `syncthing-conflict-resolve` skill | — |
-| `.hwpx` 문서 작업 | `prod:hwpx` skill | File path, operation type |
+| `.hwpx` 문서 작업 | `hwpx` skill | File path, operation type |
 | 대외 발신 문서 초안(공문·회신·안내·업무 메일) | `knue-gongmun-draft` skill | 근거 노트·원문 경로 |
 | 납품 산출물 검수 + 수행사 보완요구 메일 | `deliverable-review` skill | 산출물 폴더 + 과업지시서·계약서 경로 |
 | 개조식 보고서(계획(안)·추진·검토·결과 보고) 작성·수정 | `knue-report-draft` skill | 프로젝트 폴더 또는 원본 hwpx 경로 |

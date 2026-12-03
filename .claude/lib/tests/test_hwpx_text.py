@@ -14,6 +14,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve()
 SCRIPT = HERE.parent.parent / "hwpx_text.py"
+CLAUDE_SKILL = ".claude/skills/hwpx/scripts/text.py"
+AGENTS_SKILL = ".agents/skills/hwpx/scripts/text.py"
 MARKET = ".claude/plugins/marketplaces/kadragon/prod/skills/hwpx/scripts/text.py"
 CACHE = ".claude/plugins/cache/kadragon/prod/{ver}/skills/hwpx/scripts/text.py"
 CODEX_CACHE = ".codex/plugins/cache/kadragon/prod/{ver}/skills/hwpx/scripts/text.py"
@@ -43,6 +45,20 @@ class HwpxTextCliTests(unittest.TestCase):
         env = dict(os.environ, HOME=str(self.home), USERPROFILE=str(self.home), PYTHONIOENCODING="utf-8")
         return subprocess.run([sys.executable, str(SCRIPT), *args], capture_output=True,
                               text=True, encoding="utf-8", env=env, timeout=60)
+
+    def test_claude_skill_precedes_agents_skill_and_plugins(self):
+        self._tool(CLAUDE_SKILL, OK_TOOL)
+        self._tool(AGENTS_SKILL, FAIL_TOOL)
+        self._tool(MARKET, FAIL_TOOL)
+        r = self._run(str(self.src))
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_agents_skill_precedes_plugins_if_claude_tool_is_missing(self):
+        (self.home / CLAUDE_SKILL).parent.mkdir(parents=True)
+        self._tool(AGENTS_SKILL, OK_TOOL)
+        self._tool(MARKET, FAIL_TOOL)
+        r = self._run(str(self.src))
+        self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_resolves_marketplaces_before_cache(self):
         self._tool(CACHE.format(ver="0.9.0"), FAIL_TOOL)
@@ -80,7 +96,7 @@ class HwpxTextCliTests(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
 
     def test_unwritable_out_is_unverified(self):
-        self._tool(MARKET, OK_TOOL)
+        self._tool(CLAUDE_SKILL, OK_TOOL)
         r = self._run(str(self.src), "--out", str(Path(self._tmp.name) / "없는폴더" / "x.md"))
         self.assertEqual(r.returncode, 3)
         self.assertIn("UNVERIFIED:", r.stderr)
@@ -93,7 +109,7 @@ class HwpxTextCliTests(unittest.TestCase):
         self.assertNotIn("Traceback", r.stderr)
 
     def test_extraction_failure_is_unverified(self):
-        self._tool(MARKET, FAIL_TOOL)
+        self._tool(CLAUDE_SKILL, FAIL_TOOL)
         r = self._run(str(self.src))
         self.assertEqual(r.returncode, 3)
         self.assertIn("UNVERIFIED:", r.stderr)

@@ -10,7 +10,7 @@
 4. --replace 값 교체 (예: 동의서의 직전 회차 값) → strip-lineseg.
 5. pack → validate.py → (선택) 쪽수 확인·PDF 저장.
 
-Windows + 한글 + pywin32 필요. prod:hwpx 플러그인 스크립트를 사용한다.
+Windows + 한글 + pywin32 필요. hwpx 스킬 스크립트를 사용한다.
 
 예:
   python3 merge_sign_bundle.py -o "202609_제9차과업심의_장길산.hwpx" --expect-pages 5 \\
@@ -31,7 +31,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-# prod:hwpx 경로 해석은 .claude/lib/hwpx_text.py와 공유한다 (Codex 캐시 계층 포함).
+# Use the same installed HWPX skill lookup as the extraction tools.
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
 from hwpx_text import find_scripts_dir  # noqa: E402
 
@@ -42,7 +42,7 @@ P_ID = re.compile(r'(<hp:p id=")(\d+)(")')
 def find_hwpx_scripts() -> Path:
     d = find_scripts_dir()
     if not d:
-        sys.exit("prod:hwpx 플러그인 scripts 폴더를 찾지 못함")
+        sys.exit("hwpx 스킬의 scripts 폴더를 찾지 못함")
     return Path(d)
 
 

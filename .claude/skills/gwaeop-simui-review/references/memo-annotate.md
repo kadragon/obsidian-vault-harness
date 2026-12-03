@@ -30,7 +30,7 @@
    powershell -NoProfile -ExecutionPolicy Bypass -File .claude/skills/gwaeop-simui-review/scripts/verify_hancom.ps1 "<출력.hwpx>"
    ```
    `open=True`, `pages`가 원본과 같고, `memos`가 붙인 개수와 같아야 통과다. 원본도 같은 명령으로 쪽수를 잰다.
-4. `.hwp` 원본은 prod:hwpx `convert_hwp.ps1`로 hwpx로 변환한 뒤 적용한다. PDF 원본은 대상이 아니다.
+4. `.hwp` 원본은 hwpx `convert_hwp.ps1`로 hwpx로 변환한 뒤 적용한다. PDF 원본은 대상이 아니다.
 
 
 규칙의 근거는 `docs/harness-log.md`, OWPML 규칙은 `annotate_memo.py` 머리 주석에 있다.

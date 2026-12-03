@@ -40,7 +40,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 FORMS = HERE.parent / "assets" / "forms"
 MERGE = HERE / "merge_sign_bundle.py"
-# prod:hwpx 경로 해석은 .claude/lib/hwpx_text.py와 공유한다 (Codex 캐시 계층 포함).
+# Use the same installed HWPX skill lookup as the extraction tools.
 sys.path.insert(0, str(HERE.parents[2] / "lib"))
 from hwpx_text import find_scripts_dir  # noqa: E402
 
@@ -309,7 +309,7 @@ def find_nfc(p: Path) -> Path | None:
 def find_hwpx_scripts() -> Path:
     d = find_scripts_dir()
     if not d:
-        sys.exit("prod:hwpx 플러그인 scripts 폴더를 찾지 못함")
+        sys.exit("hwpx 스킬의 scripts 폴더를 찾지 못함")
     return Path(d)
 
 
