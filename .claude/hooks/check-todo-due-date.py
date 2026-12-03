@@ -15,6 +15,7 @@ DATE_MARKERS = {
     "✅": "완료일",
 }
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+TASK_RE = re.compile(r"^\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[([ xX])\](?=\s|$)")
 SKIP = ["99_Template", "/docs/", "/.claude/", "90_Archive", "20_Training", "backlog.md", "tasks.md"]
 
 
@@ -62,9 +63,8 @@ def check(fp, tool_name=None):
 
     warnings = []
     for line in text.splitlines():
-        is_open = bool(re.search(r"- \[ \]", line))
-        is_done = bool(re.search(r"- \[[xX]\]", line))
-        if not (is_open or is_done):
+        task = TASK_RE.match(line)
+        if not task:
             continue
 
         issues = []
@@ -75,7 +75,7 @@ def check(fp, tool_name=None):
             issue = _date_issue(line, marker, required=False)
             if issue:
                 issues.append(issue)
-        if is_done:
+        if task[1].lower() == "x":
             completed_issue = _date_issue(line, "✅", required=True)
             if completed_issue:
                 issues.append(completed_issue)

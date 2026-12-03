@@ -116,6 +116,17 @@ def markdown_lines(text: str):
         yield number, raw, line, section
 
 
+def task_date(body: str, marker: str) -> tuple[str | None, date | None]:
+    match = re.search(re.escape(marker) + r"\s*(\S+)", body)
+    raw = match.group(1) if match else None
+    if raw and re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
+        try:
+            return raw, date.fromisoformat(raw)
+        except ValueError:
+            pass
+    return raw, None
+
+
 def extract_note(path: Path, area: str, vault: Path, start: date, end: date) -> dict:
     text = path.read_text(encoding="utf-8-sig")
     visible = list(markdown_lines(text))
@@ -142,23 +153,24 @@ def extract_note(path: Path, area: str, vault: Path, start: date, end: date) -> 
             if checked.lower() == "x":
                 completed += 1
                 continue
-            due_match = re.search(r"📅\s*(\S+)", body)
-            due_raw = due_match.group(1) if due_match else None
-            due = None
-            if due_raw and re.fullmatch(r"\d{4}-\d{2}-\d{2}", due_raw):
-                try:
-                    due = date.fromisoformat(due_raw)
-                except ValueError:
-                    pass
+            due_raw, due = task_date(body, "📅")
+            scheduled_raw, scheduled = task_date(body, "⏳")
+            scheduled_in_period = scheduled is not None and start <= scheduled <= end
             reason = ("invalid_due_date" if due_raw and due is None else "no_due_date")
             if due is not None:
                 reason = "due_in_period" if start <= due <= end else "overdue" if due < start else "due_after_period"
             reasons.add(reason)
+            if scheduled_in_period:
+                reasons.add("scheduled_in_period")
             review = [reason] if reason != "due_in_period" else []
+            if scheduled_raw and scheduled is None:
+                review.append("invalid_scheduled_date")
             if section not in TASK_SECTIONS:
                 review.append("outside_task_section")
             tasks.append({"line": number, "raw": raw, "text": body, "section": section,
                           "due": date_info(due) if due else None, "due_raw": due_raw,
+                          "scheduled": date_info(scheduled) if scheduled else None,
+                          "scheduled_raw": scheduled_raw, "scheduled_in_period": scheduled_in_period,
                           "candidate_reason": reason, "review_required": review})
         elif section in CONTEXT_SECTIONS and line.strip() and not line.startswith(("#", "[!")):
             dates, invalid = dates_in(line)

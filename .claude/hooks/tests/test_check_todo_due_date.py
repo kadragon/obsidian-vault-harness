@@ -53,6 +53,16 @@ class TodoDateHookTests(unittest.TestCase):
         self.assertIn("🛫 날짜 2026-02-30", warning)
         self.assertIn("⏳ 값 'TBD'", warning)
 
+    def test_alternate_list_markers_are_checked(self) -> None:
+        warning = run_hook(
+            "* [ ] Test ➕ 2026-09-09 ⏳ TBD\n"
+            "> + [ ] Review ➕ 2026-09-09 🛫 2026-02-30\n"
+            "1. [x] Finish ➕ 2026-09-09\n"
+        )
+        self.assertIn("⏳ 값 'TBD'", warning)
+        self.assertIn("🛫 날짜 2026-02-30", warning)
+        self.assertIn("✅", warning)
+
     def test_explicit_invalid_deadline_is_reported(self) -> None:
         warning = run_hook("- [ ] Investigate ➕ 2026-09-09 📅 2026-02-30\n")
         self.assertIn("2026-02-30", warning)

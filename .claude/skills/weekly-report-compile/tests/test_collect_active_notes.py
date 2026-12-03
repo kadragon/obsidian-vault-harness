@@ -160,6 +160,29 @@ def test_json_retains_future_and_undated_tasks_with_one_week_default(tmp_path):
     assert got["departments"][0]["line"] == 3
 
 
+def test_scheduled_date_adds_period_evidence_without_changing_due(tmp_path):
+    setup(tmp_path)
+    note = tmp_path / "10_Areas" / "work.md"
+    note.write_text(
+        "---\nstatus: open\n---\n# 작업\n## 할 일\n"
+        "- [ ] 이번 주 작업 ⏳ 2026-12-03 📅 2027-01-05\n"
+        "- [ ] 지난 작업일 ⏳ 2026-11-27\n"
+        "- [ ] 잘못된 예정일 ⏳ 2026-02-30\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        ["bash", str(SCRIPT), str(tmp_path), "--json", "--date", "2026-12-03"],
+        capture_output=True, text=True, check=True,
+    )
+    got = json.loads(result.stdout)["notes"][0]
+    due_later, scheduled_past, invalid_schedule = got["tasks"]
+    assert due_later["candidate_reason"] == "due_after_period"
+    assert due_later["scheduled"]["date"] == "2026-12-03" and due_later["scheduled_in_period"]
+    assert scheduled_past["candidate_reason"] == "no_due_date" and not scheduled_past["scheduled_in_period"]
+    assert "invalid_scheduled_date" in invalid_schedule["review_required"]
+    assert set(got["candidate_reasons"]) == {"due_after_period", "no_due_date", "scheduled_in_period"}
+
+
 def test_json_keeps_no_open_tasks_for_review(tmp_path):
     setup(tmp_path)
     (tmp_path / "14_Changes" / "change.md").write_text(
