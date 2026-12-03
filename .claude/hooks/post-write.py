@@ -8,9 +8,6 @@
 # Each check lives in its own file and exposes `check(fp, tool_name=None) -> str | None`
 # (advisory text, or None when clean) and can still be run alone: `python3 check-x.py < payload`.
 # The messages are joined into one additionalContext; nothing here blocks a write.
-#
-# markdownlint is a Node process and stays a separate hook (check-markdownlint.py) so it
-# runs in parallel with this one.
 import importlib.util
 import json
 import pathlib

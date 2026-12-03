@@ -200,8 +200,13 @@ Identity is check + NFC-normalized vault-relative path + detail; line shifts are
 ignored, but an increased occurrence count fails. Moving a note or changing a
 finding's detail makes it new.
 
+The default checks include `tag`, `due-date`, and `folder` alongside the link and
+template checks. Tag and due-date lint include `_Wiki/` and `_Sources/`.
+Folder lint evaluates the current layout, including attachment folders, without
+applying the write hook's archive creation rule or grace period.
+
 Use the same vault and selected `--check` set for both commands. Reports record
-the lint/template rule digest; changed rules require reviewing a fresh full report
+the lint rule digest. Changed rules require reviewing a fresh full report
 and capturing a new baseline. Missing, malformed, incompatible, and comparison-only
 reports are rejected with exit 2. Keep snapshots outside scanned note folders;
 the commands read notes without editing them.

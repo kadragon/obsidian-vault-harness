@@ -131,10 +131,13 @@ class FolderHookRule4(unittest.TestCase):
         self.assertEqual(self.hook(path, tool=None), "")
 
     def test_hook_delegates_to_change_naming_without_own_filename_regex(self):
-        src = HOOK.read_text(encoding="utf-8")
-        self.assertIn("change_naming.parse_name(", src)
-        self.assertNotIn("오류 처리", src)
-        self.assertNotIn(r"\d{4}-\d{2}-\d{2}", src)
+        hook = HOOK.read_text(encoding="utf-8")
+        rules = (HOOK.parent.parent / "lib" / "folder_rules.py").read_text(encoding="utf-8")
+        self.assertIn("folder_rules.check(", hook)
+        self.assertIn("change_naming.parse_name(", rules)
+        for src in (hook, rules):
+            self.assertNotIn("오류 처리", src)
+            self.assertNotIn(r"\d{4}-\d{2}-\d{2}", src)
 
     def test_new_names_pass_including_folder_note(self):
         self.assertEqual(self.hook("C:/V/14_Changes/incident/2026/하반기/2026-11-20 PATIS hl_3020701_u 저장 오류.md"), "")

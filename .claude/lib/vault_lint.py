@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """볼트 전수 lint — 읽기 전용, 결정론적. 쓰기·수정은 절대 하지 않는다.
 
-훅(`check-template.py`)은 쓰기 시점 단건만 본다. Bash `sed -i`·스크립트 대량 변경과
-링크 그래프(deadlink·orphan)는 훅이 구조적으로 못 잡으므로 여기서 전수로 본다.
-템플릿·frontmatter 규칙은 재구현하지 않고 `note_rules.check()`를 호출한다 (SSOT 1개).
+훅은 쓰기 시점 단건만 본다. Bash `sed -i`·스크립트 대량 변경과
+링크 그래프(deadlink·orphan)는 여기서 전수로 본다.
+템플릿, 태그, 할 일 날짜, 폴더 규칙은 쓰기 훅과 공유한다.
 
 검사:
   deadlink    [[대상]]이 어떤 파일로도 해석되지 않음
   ambiguous   경로 미지정 링크가 같은 이름의 노트 2건 이상에 걸림
   orphan      inbound 링크 0 (관행상 잎 노트인 폴더는 대상에서 제외 — ORPHAN_SCOPE)
   template    note_rules 위반 (embed·frontmatter·status·앵커·태그)
+  tag         태그 형식·등록 영역·본문 배치
+  due-date    할 일 날짜 표기·유효성
+  folder      프로젝트·업무 폴더 구조와 변경 노트 파일명
 
 사용:
   python3 .claude/lib/vault_lint.py                    # 전체, 텍스트 요약
@@ -28,19 +31,25 @@ import pathlib
 import re
 import sys
 from collections import Counter, defaultdict
+from functools import partial
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import due_date_rules  # noqa: E402
+import folder_rules  # noqa: E402
 import note_rules  # noqa: E402
+import tag_rules  # noqa: E402
+import validate_tag  # noqa: E402
 import vault_path  # noqa: E402
-from vault_path import ARCHIVE_DIR, HARNESS_DIRS, META_FILES, VaultPath, normalize_path
+from vault_path import ARCHIVE_DIR, HARNESS_DIRS, HOOK_SKIP, META_FILES, VaultPath, normalize_path
 
 # 전 검사 제외: 하네스·템플릿·미처리 수집함·불변 보관소
 #   90_Archive/는 orphan 57%(972건 중 554)로 신호가 아니라 소음이고, 폴더 규칙상
 #   파일 생성이 금지된 보관소라 고칠 대상도 아니다 (2026-08-25 사용자 결정).
-GLOBAL_SKIP = ("/.git/", "/.obsidian/", *HARNESS_DIRS, ARCHIVE_DIR, "/01_Inbox/",
-               "/tmp/", "/__pycache__/", "/_work", *META_FILES, "README.md")
+LINT_PATH_SKIP = ("/.git/", "/.obsidian/", *HARNESS_DIRS, ARCHIVE_DIR, "/01_Inbox/",
+                  "/tmp/", "/__pycache__/", "/_work", *META_FILES)
+GLOBAL_SKIP = (*LINT_PATH_SKIP, "README.md")
 INDEX_SKIP = ("/.git/", "/.obsidian/", "/__pycache__/", "/.trash/", "/.stversions/")
-LINT_TEMPLATE_SKIP = tuple(s for s in note_rules.HOOK_SKIP if s not in ("/_Wiki/", "/_Sources/"))
+LINT_NOTE_SKIP = tuple(s for s in HOOK_SKIP if s not in ("/_Wiki/", "/_Sources/"))
 
 # orphan 검사 대상 폴더 — 실측 orphan율 10% 안팎이라 부재가 위반으로 읽히는 갈래만 넣는다.
 #   `10_Areas/`(30%)·`14_Changes/`(38%)는 원래 잎 노트라 generic orphan이 다수 오탐이 된다.
@@ -52,7 +61,7 @@ ORPHAN_SCOPE = ("_Wiki/", "_Sources/", "12_Projects/", "11_Routines/", "20_Train
 #   기계화하면 다수가 오탐 — `check-template.py`가 과업심의 서식에서 겪은 것과 같은 실패.
 ORPHAN_EXCEPT = ("_Wiki/entities/",)
 
-CHECKS = ("deadlink", "ambiguous", "orphan", "template")
+CHECKS = ("deadlink", "ambiguous", "orphan", "template", "tag", "due-date", "folder")
 # opt-in 검사 — 기본 실행에서 뺀다. 계약(`_Wiki/contracts.md` → Operational MOC 역방향)이
 #   요구하지만 실측 누락 271/329(82%)이라 기본에 넣으면 리포트를 덮는다. 백필은 별건.
 OPTIONAL_CHECKS = ("moc-backlink",)
@@ -92,9 +101,10 @@ def collect(root):
             if not path.is_markdown:
                 assets.append(path.text)
                 continue
-            all_notes.append(path.text)
+            note = (path.text, pathlib.Path(r) / x)
+            all_notes.append(note)
             if not path.matches(GLOBAL_SKIP):
-                lint_notes.append(path.text)
+                lint_notes.append(note)
     return lint_notes, all_notes, assets
 
 
@@ -104,38 +114,41 @@ def link_target(raw):
     return normalize_path(t) or None
 
 
-def build(root, paths):
+def build(notes):
     text = {}
-    for p in paths:
+    for _, source in notes:
         try:
-            text[p] = (pathlib.Path(root) / p).read_text(encoding="utf-8")
+            text[source] = source.read_text(encoding="utf-8")
         except Exception:
-            text[p] = ""
+            text[source] = ""
     return text
 
 
 def run(root, checks):
-    note_paths, all_notes, asset_paths = collect(root)
-    text = build(root, note_paths)
+    root = pathlib.Path(root)
+    lint_notes, all_notes, asset_paths = collect(root)
+    note_paths = [path for path, _ in lint_notes]
+    all_paths = [path for path, _ in all_notes]
+    text = build(lint_notes)
 
     by_stem = defaultdict(list)          # 노트 이름 → 경로들 (Obsidian 최단경로 해석)
-    for p in all_notes:
+    for p in all_paths:
         by_stem[pathlib.PurePosixPath(p).stem].append(p)
     asset_stem = defaultdict(list)
     for p in asset_paths:
         asset_stem[pathlib.PurePosixPath(p).stem].append(p)
         asset_stem[pathlib.PurePosixPath(p).name].append(p)
-    note_set = set(all_notes)
+    note_set = set(all_paths)
     lint_set = set(note_paths)
 
     findings = []
     inbound = Counter({p: 0 for p in note_paths})
     outbound = defaultdict(set)          # 노트 → 해석된 링크 대상 경로들
 
-    for p in note_paths:
+    for p, source in lint_notes:
         # 펜스는 **줄 수를 보존한 채** 지운다 — 통째로 지우면 이후 findings의 줄 번호가
         # 원본과 어긋난다 (실측 2026-08-25: 졸업-운영-MOC 보고 줄이 실제 링크 줄과 불일치).
-        body = FENCE_RE.sub(lambda m: "\n" * m.group(0).count("\n"), text[p])
+        body = FENCE_RE.sub(lambda m: "\n" * m.group(0).count("\n"), text[source])
         lines = body.splitlines()
         for ln, line in enumerate(lines, 1):
             line_nc = INLINE_RE.sub("", line)
@@ -190,21 +203,21 @@ def run(root, checks):
         # `## 관련 문서`에 `- 운영 MOC: [[{도메인}-운영-MOC]]`를 남긴다. MOC가 없으면
         # 추가하지 않는다(깨진 링크 금지) — 그래서 MOC 부재 도메인은 위반이 아니다.
         moc_by_domain = defaultdict(list)
-        for q in all_notes:
+        for q in all_paths:
             # **운영 MOC만** 대상이다. `홈페이지-MOC`·`기타-MOC` 같은 정적 topic MOC는
             # 다른 계약(Topic MOC)이라 업무노트 역링크를 요구하지 않는다.
             if not q.startswith(MOC_DIR) or not q.endswith("-운영-MOC.md"):
                 continue
             stem = pathlib.PurePosixPath(q).stem
             moc_by_domain[stem.replace("-운영-MOC", "")].append(q)
-        for p in note_paths:
+        for p, source in lint_notes:
             if not (p.startswith("10_Areas/") or p.startswith("14_Changes/")):
                 continue
-            fm = re.match(r'^---\s*\n(.*?)\n---', text[p], re.DOTALL)
+            fm = re.match(r'^---\s*\n(.*?)\n---', text[source], re.DOTALL)
             if not fm or not re.search(r'^type:\s*\S', fm.group(1), re.MULTILINE):
                 continue                  # frontmatter 없는 건 template 검사 소관
             # 도메인: `#업무/` 첫 세그먼트가 1순위, 없으면 `10_Areas/{도메인}/` 폴더명
-            tag = TAG_RE.search(text[p])
+            tag = TAG_RE.search(text[source])
             dom = tag.group(1) if tag else (p.split("/")[1] if p.startswith("10_Areas/") else None)
             targets = moc_by_domain.get(dom or "", [])
             if not targets:
@@ -217,19 +230,43 @@ def run(root, checks):
     if "template" in checks:
         # 훅과 같은 규칙, 넓은 범위. `_Wiki/`·`_Sources/`는 note_rules의 NOTE_FOLDERS가
         # 아니므로 embed·빈 wikilink만 걸린다 — 문서 규격 검사는 contracts.md 기반으로 별도.
-        for p in note_paths:
-            for v in note_rules.check(p, text[p], skip=LINT_TEMPLATE_SKIP):
+        for p, source in lint_notes:
+            for v in note_rules.check(p, text[source], skip=LINT_NOTE_SKIP):
                 findings.append(dict(check="template", path=p, line=0, detail=v))
 
+    if "tag" in checks:
+        validate = partial(validate_tag.validate, allowed_areas=validate_tag.discover_allowed_areas(root))
+        for p, source in lint_notes:
+            for detail in tag_rules.check(VaultPath(p), text[source], validate, skip=LINT_NOTE_SKIP):
+                findings.append(dict(check="tag", path=p, line=0, detail=detail.strip()))
+
+    if "due-date" in checks:
+        for p, source in lint_notes:
+            for line, detail in due_date_rules.check(VaultPath(p), text[source], skip=LINT_NOTE_SKIP):
+                findings.append(dict(check="due-date", path=p, line=line, detail=detail.strip()))
+
+    folder_only_notes = 0
+    if "folder" in checks:
+        for p, native_path in all_notes:
+            path = VaultPath(p)
+            if path.matches(LINT_PATH_SKIP) or path.matches_hook_exclusions(HOOK_SKIP):
+                continue
+            folder_only_notes += p not in lint_set
+            unattached = (folder_rules.is_area_wrapper(path)
+                          and folder_rules.wrapper_without_attachments(native_path.parent))
+            for detail in folder_rules.check(path, unattached_wrapper=unattached):
+                findings.append(dict(check="folder", path=p, line=0, detail=detail))
+
     findings.sort(key=lambda f: (ALL_CHECKS.index(f["check"]), f["path"], f["line"]))
-    return findings, len(note_paths)
+    return findings, len(note_paths) + folder_only_notes
 
 
 def rules_digest():
-    """Reject snapshots from different lint or template rules."""
+    """Reject snapshots from different lint rules."""
     source = pathlib.Path(__file__).read_text(encoding="utf-8")
     rules = "".join(pathlib.Path(m.__file__).read_text(encoding="utf-8")
-                    for m in (note_rules, note_rules.change_naming, vault_path))
+                    for m in (note_rules, note_rules.change_naming, vault_path,
+                              tag_rules, validate_tag, due_date_rules, folder_rules))
     return hashlib.sha256((source + rules).encode("utf-8")).hexdigest()
 
 
