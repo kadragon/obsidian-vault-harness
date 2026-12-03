@@ -14,18 +14,15 @@ DATE_MARKERS = {
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
 TASK_RE = re.compile(r"^\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[([ xX])\](?=\s|$)")
 FENCE_RE = re.compile(r"^\s*(?:>\s*)*(`{3,}|~{3,})(.*)$")
-DUE_DATE_SKIP = (*HOOK_SKIP, "/20_Training/")
 LEGACY_QUEUE_PATH_MARKERS = ("backlog.md", "tasks.md")
 
 
 def _date_token(line, marker):
-    """Return marker presence and the token following it, if any."""
     m = re.search(re.escape(marker) + r"(?:[ \t]+(\S+))?", line)
     return (m is not None, None if not m else m.group(1))
 
 
 def _date_issue(line, marker, required):
-    """Return a warning fragment for a missing or invalid required date."""
     present, token = _date_token(line, marker)
     label = DATE_MARKERS[marker]
     if not present:
@@ -43,13 +40,13 @@ def _date_issue(line, marker, required):
     return None
 
 
-def in_scope(path: VaultPath) -> bool:
-    return (path.is_markdown and not path.matches_hook_exclusions(DUE_DATE_SKIP)
+def in_scope(path: VaultPath, *, skip=HOOK_SKIP) -> bool:
+    return (path.is_markdown and not path.matches_hook_exclusions((*skip, "/20_Training/"))
             and not path.matches(LEGACY_QUEUE_PATH_MARKERS))
 
 
-def check(path: VaultPath, text: str) -> list[tuple[int, str]]:
-    if not in_scope(path):
+def check(path: VaultPath, text: str, *, skip=HOOK_SKIP) -> list[tuple[int, str]]:
+    if not in_scope(path, skip=skip):
         return []
 
     warnings = []

@@ -33,8 +33,8 @@ def _frontmatter_has_dept_tag(text: str) -> bool:
     return False
 
 
-def check(path: VaultPath, text: str, validate) -> list[str]:
-    if not path.is_markdown or path.matches_hook_exclusions(HOOK_SKIP):
+def check(path: VaultPath, text: str, validate, *, skip=HOOK_SKIP) -> list[str]:
+    if not path.is_markdown or path.matches_hook_exclusions(skip):
         return []
 
     # Placeholder tags in docs/templates ({area}, {부서명}) are markup — drop braces.

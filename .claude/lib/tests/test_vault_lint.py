@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unicodedata
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "vault_lint.py"
@@ -142,6 +143,7 @@ class BaselineTests(unittest.TestCase):
             path.write_text(text, encoding="utf-8")
 
         write("12_Projects/loose.md", "#업무/known\n#업무/unknown\n- [ ] 작업 📅 TBD\n")
+        write("12_Projects/README.md")
         write("10_Areas/known/bare/_bare.md")
         write("10_Areas/known/deep/extra/note.md")
         write("10_Areas/known/attached/_attached.md")
@@ -152,18 +154,24 @@ class BaselineTests(unittest.TestCase):
         write("90_Archive/12_Projects/old.md", "#업무/unknown\n- [ ] 작업\n")
         write(".trash/10_Areas/old/bare/_bare.md", "#업무/unknown\n- [ ] 작업\n")
         write("20_Training/course.md", "- [ ] 작업\n")
+        write("_Wiki/topics/reference.md", "#업무/unknown\n")
+        write("_Sources/reference.md", "- [ ] 작업\n")
 
         report = self.snapshot(check=None)
-        self.assertEqual(report["counts"]["tag"], 1)
-        self.assertEqual(report["counts"]["due-date"], 1)
-        tag, = [f for f in report["findings"] if f["check"] == "tag"]
-        due, = [f for f in report["findings"] if f["check"] == "due-date"]
+        tags = {f["path"]: f for f in report["findings"] if f["check"] == "tag"}
+        dates = {f["path"]: f for f in report["findings"] if f["check"] == "due-date"}
+        self.assertEqual(set(tags), {"12_Projects/loose.md", "_Wiki/topics/reference.md"})
+        self.assertEqual(set(dates), {"12_Projects/loose.md", "_Sources/reference.md"})
+        self.assertEqual(report["counts"]["tag"], 2)
+        self.assertEqual(report["counts"]["due-date"], 2)
+        tag = tags["12_Projects/loose.md"]
+        due = dates["12_Projects/loose.md"]
         self.assertIn("unknown area 'unknown'", tag["detail"])
         self.assertEqual(due["line"], 3)
         self.assertIn("📅 값 'TBD'", due["detail"])
         self.assertCountEqual(
             [f["path"] for f in report["findings"] if f["check"] == "folder"],
-            ["12_Projects/loose.md", "10_Areas/known/bare/_bare.md",
+            ["12_Projects/loose.md", "12_Projects/README.md", "10_Areas/known/bare/_bare.md",
              "10_Areas/known/deep/extra/note.md", "14_Changes/incident/bad.md"],
         )
         r = self.compare(check=None)
@@ -174,6 +182,19 @@ class BaselineTests(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stderr)
         self.assertEqual(json.loads(r.stdout)["counts"], {"tag": 1})
 
+    def test_unicode_paths_keep_their_filesystem_spelling_for_reads(self):
+        relative = "10_Areas/업무/요청/_요청.md"
+        note = self.root / unicodedata.normalize("NFD", relative)
+        note.parent.mkdir(parents=True)
+        note.write_text("#업무/unknown\n- [ ] 작업\n", encoding="utf-8")
+        (note.parent / "attachment.pdf").touch()
+
+        r = self.run_cli("--check", "due-date", "--check", "folder", check="tag")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        report = json.loads(r.stdout)
+        self.assertEqual(report["counts"], {"tag": 1, "due-date": 1})
+        self.assertEqual({f["path"] for f in report["findings"]}, {relative})
+
     def test_rules_digest_and_counts_mismatch_rejected(self):
         report = self.snapshot()
         for field, value in (("rules_digest", "old-rules"), ("counts", {})):
@@ -183,7 +204,6 @@ class BaselineTests(unittest.TestCase):
                 self.assertEqual(self.compare().returncode, 2)
 
     def test_unicode_normalization_and_non_strict_reporting(self):
-        import unicodedata
         report = self.snapshot()
         report["findings"][0]["path"] = unicodedata.normalize("NFD", self.note.name)
         self.baseline.write_text(json.dumps(report), encoding="utf-8")

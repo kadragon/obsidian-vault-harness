@@ -10,9 +10,10 @@ def is_area_wrapper(path: VaultPath) -> bool:
 
 
 def wrapper_without_attachments(directory: Path) -> bool:
-    """Inspect subfolders too, where attachments may be stored."""
     markdown_count = 0
     try:
+        if not directory.is_dir():
+            return False
         for sibling in directory.rglob("*"):
             if not sibling.is_file():
                 continue
@@ -29,7 +30,6 @@ def wrapper_without_attachments(directory: Path) -> bool:
 def check(path: VaultPath, *, unattached_wrapper: bool = False) -> list[str]:
     violations = []
 
-    # Rule 1: 12_Projects/ — loose .md directly under root (no sub-folder)
     if len(path.parts_after("12_Projects")) == 1:
         violations.append("12_Projects/ 직접 하위에 .md 금지 — 프로젝트 폴더 안에 넣을 것 (GP#4)")
 
@@ -41,7 +41,6 @@ def check(path: VaultPath, *, unattached_wrapper: bool = False) -> list[str]:
             f"10_Areas/ 무첨부 래퍼 폴더 — 첨부 없으면 '{parts[1]}/' 폴더 없이 "
             "area 루트에 단일 .md로 둘 것. 첨부를 곧 추가할 거면 무시 (conventions.md)")
 
-    # Rule 4: 14_Changes/{incident,improvement}/ filename rule (lib/change_naming.py)
     if path.change_kinds:
         stem = path.posix.stem
         parsed = change_naming.parse_name(stem)

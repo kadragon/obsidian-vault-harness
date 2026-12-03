@@ -45,10 +45,11 @@ from vault_path import ARCHIVE_DIR, HARNESS_DIRS, HOOK_SKIP, META_FILES, VaultPa
 # 전 검사 제외: 하네스·템플릿·미처리 수집함·불변 보관소
 #   90_Archive/는 orphan 57%(972건 중 554)로 신호가 아니라 소음이고, 폴더 규칙상
 #   파일 생성이 금지된 보관소라 고칠 대상도 아니다 (2026-08-25 사용자 결정).
-GLOBAL_SKIP = ("/.git/", "/.obsidian/", *HARNESS_DIRS, ARCHIVE_DIR, "/01_Inbox/",
-               "/tmp/", "/__pycache__/", "/_work", *META_FILES, "README.md")
+LINT_PATH_SKIP = ("/.git/", "/.obsidian/", *HARNESS_DIRS, ARCHIVE_DIR, "/01_Inbox/",
+                  "/tmp/", "/__pycache__/", "/_work", *META_FILES)
+GLOBAL_SKIP = (*LINT_PATH_SKIP, "README.md")
 INDEX_SKIP = ("/.git/", "/.obsidian/", "/__pycache__/", "/.trash/", "/.stversions/")
-LINT_TEMPLATE_SKIP = tuple(s for s in note_rules.HOOK_SKIP if s not in ("/_Wiki/", "/_Sources/"))
+LINT_NOTE_SKIP = tuple(s for s in HOOK_SKIP if s not in ("/_Wiki/", "/_Sources/"))
 
 # orphan 검사 대상 폴더 — 실측 orphan율 10% 안팎이라 부재가 위반으로 읽히는 갈래만 넣는다.
 #   `10_Areas/`(30%)·`14_Changes/`(38%)는 원래 잎 노트라 generic orphan이 다수 오탐이 된다.
@@ -84,7 +85,7 @@ def collect(root):
     (실측 2026-08-25: 284건 중 다수). 제외는 "무엇을 검사하는가"에만 적용한다.
     첨부까지 담는 이유는 첨부 링크를 deadlink로 오판하지 않기 위함.
     """
-    lint_notes, all_notes, assets = [], [], []
+    lint_notes, all_notes, assets = [], {}, []
     for r, dirs, files in os.walk(root):
         rel = normalize_path(os.path.relpath(r, root))
         rel = "" if rel == "." else rel + "/"
@@ -100,7 +101,7 @@ def collect(root):
             if not path.is_markdown:
                 assets.append(path.text)
                 continue
-            all_notes.append(path.text)
+            all_notes[path.text] = pathlib.Path(r) / x
             if not path.matches(GLOBAL_SKIP):
                 lint_notes.append(path.text)
     return lint_notes, all_notes, assets
@@ -112,11 +113,11 @@ def link_target(raw):
     return normalize_path(t) or None
 
 
-def build(root, paths):
+def build(paths, all_notes):
     text = {}
     for p in paths:
         try:
-            text[p] = (pathlib.Path(root) / p).read_text(encoding="utf-8")
+            text[p] = all_notes[p].read_text(encoding="utf-8")
         except Exception:
             text[p] = ""
     return text
@@ -125,7 +126,7 @@ def build(root, paths):
 def run(root, checks):
     root = pathlib.Path(root)
     note_paths, all_notes, asset_paths = collect(root)
-    text = build(root, note_paths)
+    text = build(note_paths, all_notes)
 
     by_stem = defaultdict(list)          # 노트 이름 → 경로들 (Obsidian 최단경로 해석)
     for p in all_notes:
@@ -227,32 +228,34 @@ def run(root, checks):
         # 훅과 같은 규칙, 넓은 범위. `_Wiki/`·`_Sources/`는 note_rules의 NOTE_FOLDERS가
         # 아니므로 embed·빈 wikilink만 걸린다 — 문서 규격 검사는 contracts.md 기반으로 별도.
         for p in note_paths:
-            for v in note_rules.check(p, text[p], skip=LINT_TEMPLATE_SKIP):
+            for v in note_rules.check(p, text[p], skip=LINT_NOTE_SKIP):
                 findings.append(dict(check="template", path=p, line=0, detail=v))
 
     if "tag" in checks:
         validate = partial(validate_tag.validate, allowed_areas=validate_tag.discover_allowed_areas(root))
         for p in note_paths:
-            for detail in tag_rules.check(VaultPath(p), text[p], validate):
+            for detail in tag_rules.check(VaultPath(p), text[p], validate, skip=LINT_NOTE_SKIP):
                 findings.append(dict(check="tag", path=p, line=0, detail=detail.strip()))
 
     if "due-date" in checks:
         for p in note_paths:
-            for line, detail in due_date_rules.check(VaultPath(p), text[p]):
+            for line, detail in due_date_rules.check(VaultPath(p), text[p], skip=LINT_NOTE_SKIP):
                 findings.append(dict(check="due-date", path=p, line=line, detail=detail.strip()))
 
+    folder_only_notes = 0
     if "folder" in checks:
-        for p in note_paths:
+        for p, native_path in all_notes.items():
             path = VaultPath(p)
-            if path.matches_hook_exclusions(HOOK_SKIP):
+            if path.matches(LINT_PATH_SKIP) or path.matches_hook_exclusions(HOOK_SKIP):
                 continue
+            folder_only_notes += p not in lint_set
             unattached = (folder_rules.is_area_wrapper(path)
-                          and folder_rules.wrapper_without_attachments((root / p).parent))
+                          and folder_rules.wrapper_without_attachments(native_path.parent))
             for detail in folder_rules.check(path, unattached_wrapper=unattached):
                 findings.append(dict(check="folder", path=p, line=0, detail=detail))
 
     findings.sort(key=lambda f: (ALL_CHECKS.index(f["check"]), f["path"], f["line"]))
-    return findings, len(note_paths)
+    return findings, len(note_paths) + folder_only_notes
 
 
 def rules_digest():
