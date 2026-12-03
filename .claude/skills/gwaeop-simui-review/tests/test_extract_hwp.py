@@ -180,8 +180,6 @@ class XlsTextTests(unittest.TestCase):
 
 
 class HwpxToolPathTests(unittest.TestCase):
-    """The bundle extractor uses the shared installed HWPX tool lookup."""
-
     CLAUDE_SKILL = ".claude/skills/hwpx/scripts/text.py"
     AGENTS_SKILL = ".agents/skills/hwpx/scripts/text.py"
 

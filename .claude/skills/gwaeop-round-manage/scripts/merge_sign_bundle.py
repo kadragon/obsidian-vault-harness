@@ -31,7 +31,6 @@ import sys
 import tempfile
 from pathlib import Path
 
-# Use the same installed HWPX skill lookup as the extraction tools.
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
 from hwpx_text import find_scripts_dir  # noqa: E402
 
@@ -39,10 +38,10 @@ PLACEHOLDER_ID = "2147483648"  # 한글이 여러 문단에 쓰는 자리표시 
 P_ID = re.compile(r'(<hp:p id=")(\d+)(")')
 
 
-def find_hwpx_scripts() -> Path:
-    d = find_scripts_dir()
+def find_hwpx_scripts(*required_scripts: str) -> Path:
+    d = find_scripts_dir(*required_scripts)
     if not d:
-        sys.exit("hwpx 스킬의 scripts 폴더를 찾지 못함")
+        sys.exit(f"hwpx 스킬에서 필요한 스크립트를 찾지 못함: {', '.join(required_scripts)}")
     return Path(d)
 
 
@@ -138,7 +137,10 @@ def main() -> int:
     for p in a.parts:
         if not p.is_file():
             sys.exit(f"입력 없음: {p}")
-    scripts = find_hwpx_scripts()
+    required_scripts = ["office.py", "validate.py"]
+    if a.replace:
+        required_scripts.append("table.py")
+    scripts = find_hwpx_scripts(*required_scripts)
 
     with tempfile.TemporaryDirectory(prefix="merge_sign_") as tmp:
         t = Path(tmp)

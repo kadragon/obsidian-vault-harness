@@ -23,36 +23,38 @@ import sys
 import tempfile
 
 # Expanded per call, not at import, so HOME/USERPROFILE overrides take effect.
-HWPX_SKILL_PATHS = (
-    "~/.claude/skills/hwpx/scripts/text.py",
-    "~/.agents/skills/hwpx/scripts/text.py",
+HWPX_SKILL_DIRS = (
+    "~/.claude/skills/hwpx/scripts",
+    "~/.agents/skills/hwpx/scripts",
 )
 LEGACY_HWPX_GLOBS = [
-    "~/.claude/plugins/marketplaces/*/prod/skills/hwpx/scripts/text.py",
-    "~/.claude/plugins/cache/*/prod/*/skills/hwpx/scripts/text.py",
-    "~/.codex/plugins/cache/*/prod/*/skills/hwpx/scripts/text.py",
+    "~/.claude/plugins/marketplaces/*/prod/skills/hwpx/scripts",
+    "~/.claude/plugins/cache/*/prod/*/skills/hwpx/scripts",
+    "~/.codex/plugins/cache/*/prod/*/skills/hwpx/scripts",
 ]
 
 
-def find_text_py() -> str | None:
-    """Prefer synced skills, then legacy plugin locations (newest per tier)."""
-    for path in HWPX_SKILL_PATHS:
-        text_py = os.path.expanduser(path)
-        if os.path.isfile(text_py):
-            return text_py
+def find_scripts_dir(first_script: str, *other_scripts: str) -> str | None:
+    """Find one HWPX installation containing every requested script."""
+    required_scripts = (first_script, *other_scripts)
+    for path in HWPX_SKILL_DIRS:
+        directory = os.path.expanduser(path)
+        if all(os.path.isfile(os.path.join(directory, name)) for name in required_scripts):
+            return directory
     for pattern in LEGACY_HWPX_GLOBS:
         # Natural sort so cache version 0.10.0 outranks 0.9.0.
         hits = sorted(glob.glob(os.path.expanduser(pattern)),
-                      key=lambda p: [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", p)])
-        if hits:
-            return hits[-1]
+                      key=lambda p: [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", p)],
+                      reverse=True)
+        for directory in hits:
+            if all(os.path.isfile(os.path.join(directory, name)) for name in required_scripts):
+                return directory
     return None
 
 
-def find_scripts_dir() -> str | None:
-    """The hwpx skill's ``scripts/`` folder holding ``text.py`` and its sibling tools."""
-    text_py = find_text_py()
-    return os.path.dirname(text_py) if text_py else None
+def find_text_py() -> str | None:
+    directory = find_scripts_dir("text.py")
+    return os.path.join(directory, "text.py") if directory else None
 
 
 def extract_hwpx(src: str, dst: str, text_py: str | None) -> str:
