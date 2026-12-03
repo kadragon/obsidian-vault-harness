@@ -44,6 +44,15 @@ class TodoDateHookTests(unittest.TestCase):
         warning = run_hook("- [ ] Weekend release ➕ 2026-09-09 📅 2026-09-12\n")
         self.assertEqual(warning, "")
 
+    def test_scheduled_and_start_dates_are_allowed_without_a_deadline(self) -> None:
+        warning = run_hook("- [ ] Investigate ➕ 2026-09-09 🛫 2026-09-10 ⏳ 2026-09-12\n")
+        self.assertEqual(warning, "")
+
+    def test_invalid_scheduled_and_start_dates_are_reported(self) -> None:
+        warning = run_hook("- [ ] Investigate ➕ 2026-09-09 🛫 2026-02-30 ⏳ TBD\n")
+        self.assertIn("🛫 날짜 2026-02-30", warning)
+        self.assertIn("⏳ 값 'TBD'", warning)
+
     def test_explicit_invalid_deadline_is_reported(self) -> None:
         warning = run_hook("- [ ] Investigate ➕ 2026-09-09 📅 2026-02-30\n")
         self.assertIn("2026-02-30", warning)

@@ -100,9 +100,8 @@ python3 .claude/lib/vault_lint.py --strict           # 발견 시 exit 1
 `.claude/hooks/check-todo-due-date.py`, registered in `settings.json` as `PostToolUse` on `Write|Edit`. Invoked via `$CLAUDE_PROJECT_DIR`-anchored path so CWD at hook fire time is irrelevant. Checks:
 
 - Target: 모든 `.md` 파일 (templates/docs/harness/archive 제외)
-- `- [ ]` 체크박스: `➕ YYYY-MM-DD` (추가일) 필요; `📅 YYYY-MM-DD` (마감일)은
-  알고 있을 때만 기록
-- `- [x]` 완료 체크박스: 추가일 + `✅ YYYY-MM-DD` (완료일) 필요; 마감일은 선택
+- `- [ ]` 체크박스에는 `➕ YYYY-MM-DD`(추가일)가 필요하며, 완료 시 `✅ YYYY-MM-DD`(완료일)를 추가한다.
+- `📅`(외부 기한), `⏳`(작업 예정일), `🛫`(표시 시작일)는 해당 날짜를 적은 경우에 검사한다.
 - 명시된 날짜는 `YYYY-MM-DD` 형식과 실제 달력 날짜여야 하며, 주말 마감일은 보존
 - Warning-only (does not block). Zero token cost.
 

@@ -10,6 +10,8 @@ from hook_io import run_standalone
 DATE_MARKERS = {
     "➕": "추가일",
     "📅": "마감일",
+    "⏳": "예정일",
+    "🛫": "시작일",
     "✅": "완료일",
 }
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -69,11 +71,10 @@ def check(fp, tool_name=None):
         created_issue = _date_issue(line, "➕", required=True)
         if created_issue:
             issues.append(created_issue)
-        # A deadline is optional when the source does not specify one. When the
-        # marker is present, however, its value must be a real calendar date.
-        due_issue = _date_issue(line, "📅", required=False)
-        if due_issue:
-            issues.append(due_issue)
+        for marker in ("📅", "⏳", "🛫"):
+            issue = _date_issue(line, marker, required=False)
+            if issue:
+                issues.append(issue)
         if is_done:
             completed_issue = _date_issue(line, "✅", required=True)
             if completed_issue:
