@@ -48,18 +48,30 @@ python3 .claude/agents/workflows/improvement-plan/scripts/new_improvement_path.p
 
 #### 노트 구조
 
-`99_Template/_개선.md` 템플릿을 기준으로 한다. 각 섹션을 다음과 같이 채운다:
+`99_Template/_개선.md`을 사용한다. 새 노트는 frontmatter 바로 다음 첫 내용 줄에
+`<!-- concise-note -->`을 둔다. 작성 전에 frontmatter와 `## 관련` 태그, 확인한 PR·이슈와
+공문번호를 담은 초안에서 후보를 찾는다.
+
+```bash
+python3 .claude/lib/related_notes.py - --vault . --domain "<도메인>" < "<초안 파일>"
+```
+
+후보의 `reasons`와 본문을 확인하고 직접 관련 있는 노트만
+`관련`·`관련 문서`에 합계 최대 세 건 연결한다. 아래 Wiki 피드백에서 확인한 운영 MOC도
+이 수에 포함한다. 원본 첨부는 별도로 연결한다.
 
 | 섹션 | 채우는 내용 |
 |------|-----------|
 | frontmatter | `type: change`, `change_type: improvement`, `status: open`, `system`·`screen_id`(있을 때만)·`date`(완료일) — 스크립트에 넘긴 값과 같게 (`note_rules.py` Check 6이 파일명과 대조). (`date created`/`date modified`는 Linter가 자동 관리 -- 직접 넣지 않음). 공문에서 비롯된 개선이면 `doc_date: YYYY-MM-DD`(공문 시행일), 접수일이 다를 때만 `recv_date` 추가 -- `99_Template/_메타데이터 규칙.md` |
+| 요약 콜아웃 | 핵심 한 문장 |
 | `#` 제목 | 파일명과 같게 (`{YYYY-MM-DD} {system} {screen_id} {요약}`) |
 | `## 🏷 Todo` | `- [ ] {구체적 작업 항목} ➕ {오늘 날짜}`. 명시된 외부 기한만 `📅`, 작업 예정일은 `⏳`, 표시 시작일은 `🛫` (`docs/conventions.md` → Task dates) |
 | `## 📑 메뉴` | `{메뉴코드} / #업무/{영역}/{하위영역}/{메뉴명}` |
 | `## 📂 관련 파일` | `{파일명.xml}` 또는 `{프로시저명}` |
-| `## 📡 수정 사유` | 왜 이 변경이 필요한지 |
-| `## 관련 문서` | **실제 관련 문서(설계 문서, 스펙 문서, 과거 유사 개선 노트 등) 있을 때만 포함**. 없으면 섹션(헤딩+콜아웃) 전체를 생략 — 빈 `[[ ]]` 플레이스홀더 금지 |
+| `## 📡 수정 사유` | 불릿 최대 세 개, 한 줄에 사실 하나 |
+| `## 관련 문서` | 고른 관련 노트와 첨부 링크. 링크가 없으면 섹션을 생략한다 |
 | `## 🛠 주요 코드` | 변경 전/후 코드 (code block) |
+| `## 처리 결과` | 처리 전에는 비운다. 완료 후 결과 한 줄과 관련 PR·이슈 링크를 남기고, 커밋 SHA·브랜치·CI/리뷰 집계는 PR에 둔다 |
 
 **주요 코드 작성 시**: 변경 전/후를 `-- 변경 전` / `-- 변경 후` 주석으로 구분한다.
 
@@ -69,7 +81,7 @@ python3 .claude/agents/workflows/improvement-plan/scripts/new_improvement_path.p
 
 1. **log.md append**: `- {오늘날짜} #improvement [[{노트 경로}]] — {도메인} 생성`
 2. **MOC 확인**: `_Wiki/topics/{도메인}-운영-MOC.md` 존재 여부 점검
-   - 존재 → **양방향**: MOC `## 반복 인시던트 패턴`의 해당 유형에 wikilink **1줄** append (`## 미완료 업무 목록`은 2026-08-03 폐지 — 진행 현황은 라이브 쿼리가 담당) + 이 노트 `## 관련 문서`에 `- 운영 MOC: [[{도메인}-운영-MOC]]` 역링크 추가 (contracts.md MOC 갱신 조건)
+   - 존재 → **양방향**: MOC `## 반복 인시던트 패턴`의 해당 유형에 wikilink **1줄** append (`## 미완료 업무 목록`은 2026-08-03 폐지 — 진행 현황은 라이브 쿼리가 담당) + 이 노트 `## 관련 문서`에 `- 운영 MOC: [[{도메인}-운영-MOC]]` 역링크 추가 (관련 노트 세 건 한도에 포함, contracts.md MOC 갱신 조건)
    - 없음 → 동일 도메인 개선 수 `rg --no-ignore -l "{도메인}" 14_Changes/improvement`로 카운트 → 3건+ 이면 "운영 MOC 생성을 권장합니다" 보고
 
 ### Step 5: 업무 태그 지정

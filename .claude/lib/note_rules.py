@@ -19,6 +19,26 @@ HOOK_SKIP = ("/99_Template/", "/docs/", "/.claude/", "/90_Archive/",
              "/_Wiki/", "/_Sources/", "/01_Inbox/", "/_work",
              "backlog.md", "tasks.md", "AGENTS.md", "CLAUDE.md")
 
+CONCISE_MARKER = "<!-- concise-note -->"
+FRONTMATTER_RE = re.compile(r"\A(?:\ufeff)?---[ \t]*\n(.*?)\n---[ \t]*(?:\n|$)", re.DOTALL)
+SUMMARY_RE = re.compile(r"^>\s*\[!\w+\][+-]?\s+(한 줄 요약|개선 요약|인시던트 요약)\s*$")
+HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(?:[\W_]*)(.+?)\s*$")
+LIST_RE = re.compile(r"^\s*(?:[-+*]|\d+[.)])(?:[ \t]+|$)")
+FENCE_RE = re.compile(r"^\s*(?:>\s*)*(`{3,}|~{3,})(.*)$")
+TRACKER_URL = r"https?://[^\s<>()[\]]+/(?:issues|pulls?|merge_requests)/\d+(?![\w/])"
+TRACKER_LINK_RE = re.compile(rf"\[[^\]\n]+\]\({TRACKER_URL}[^)\s]*\)|<?{TRACKER_URL}[^\s>]*>?")
+DELIVERY_METADATA_RE = re.compile(
+    r"(?<![\w/])(?:refs/heads/|(?:feat|fix|hotfix|chore|refactor|docs|test|harness|"
+    r"feature|bugfix|release|incident|improvement|build|ci|perf|style|debt|task)/)[\w.-]+"
+    r"|(?:커밋(?:\s*(?:해시|SHA))?|commit|SHA)[ :`*]+[0-9a-f]{7,40}\b"
+    r"|\b(?=[0-9a-f]{7,40}\b)(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]+\b"
+    r"|(?:브랜치|\bbranch\b)[*\s]*:"
+    r"|\bCI(?:가|는)?[ :*]*(?:통과|성공|실패|pass(?:ed)?|success|fail(?:ed)?|\d)"
+    r"|(?:리뷰(?:어)?|review(?:er)?|Claude|Codex|Antigravity)"
+    r"(?:\s+(?:지적|승인|통과|확인|리뷰|검토|findings?))*[ :*(]*\d+\s*(?:건|명|회|종|/|findings?\b)",
+    re.IGNORECASE,
+)
+
 NOTE_FOLDERS = ("10_Areas", "12_Projects", "11_Routines", "14_Changes", "20_Training")
 
 # embed 예외로 인정하는 첨부 확장자 (Check 1 참조)
@@ -102,6 +122,96 @@ def change_field_problems(fp_norm, fm):
             if parsed[key] != val:
                 out.append(f"파일명과 frontmatter {key} 불일치: 파일명 '{parsed[key]}' · frontmatter '{val}'")
     return out
+
+
+def lines_outside_fences(text):
+    """Yield Markdown lines outside backtick or tilde fences."""
+    fence = ""
+    for line in text.splitlines():
+        match = FENCE_RE.match(line)
+        if fence:
+            if match and match[1].startswith(fence) and not match[2].strip():
+                fence = ""
+        elif match:
+            fence = match[1]
+        else:
+            yield line
+
+
+def _more_than_one_sentence(text):
+    # Ignore punctuation inside Markdown links, URLs, code spans and wiki targets.
+    text = re.sub(r"`[^`]+`|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|https?://\S+", "항목", text)
+    return bool(re.search(r'[.!?。！？]+[)\]"”’*]*\s+[^\s.!?。！？]', text))
+
+
+def _concise_sections(body):
+    sections = {"summary": [], "현황": [], "수정 사유": [], "outcome": [], "outcome_titles": []}
+    section = None
+    in_summary = False
+    body = re.sub(r"<!--.*?-->", "", body, flags=re.DOTALL)
+    for line in lines_outside_fences(body):
+        if SUMMARY_RE.match(line):
+            in_summary = True
+            continue
+        if in_summary:
+            if line.startswith(">"):
+                value = line[1:].strip()
+                if value:
+                    sections["summary"].append(value)
+                continue
+            in_summary = False
+        head = HEADING_RE.match(line)
+        if head and len(head[1]) <= 2:
+            title = head[2].strip()
+            section = {
+                "현황": "현황", "수정 사유": "수정 사유", "처리 결과": "outcome",
+            }.get(title.split(" (", 1)[0])
+            if section == "outcome":
+                sections["outcome_titles"].append(title)
+            continue
+        if not section:
+            continue
+        value = re.sub(r"^\s*> ?", "", line).strip()
+        if re.match(r"^\[!\w+\]", value):
+            if section == "outcome":
+                sections["outcome_titles"].append(value)
+        elif value and value not in ("-", "*", "+"):
+            sections[section].append(value)
+    return sections
+
+
+def brevity_problems(body):
+    """Check the mechanical parts of the opt-in writing contract."""
+    sections = _concise_sections(body)
+    summary = sections["summary"]
+    problems = []
+    if len(summary) != 1 or LIST_RE.match(summary[0]) or _more_than_one_sentence(summary[0]):
+        problems.append("간결성: 요약 콜아웃에 핵심 한 문장을 한 줄로 작성")
+    for label in ("현황", "수정 사유"):
+        facts = sections[label]
+        if (len(facts) > 3 or any(not LIST_RE.match(line) for line in facts)
+                or any(_more_than_one_sentence(LIST_RE.sub("", line)) for line in facts)):
+            problems.append(f"간결성: {label}에 최대 3개 불릿, 한 줄에 사실 하나")
+    outcomes = []
+    for line in sections["outcome"]:
+        prose = LIST_RE.sub("", line)
+        prose = re.sub(r"\(\s*\)", "", TRACKER_LINK_RE.sub("", prose)).strip(" \t·,/")
+        if prose:
+            outcomes.append(prose)
+    if (len(outcomes) > 1 or any(_more_than_one_sentence(line) for line in outcomes)
+            or (sections["outcome"] and not outcomes)):
+        problems.append("간결성: 처리 결과는 결과 한 줄과 관련 PR·이슈 링크로 작성")
+    if any(DELIVERY_METADATA_RE.search(TRACKER_LINK_RE.sub("", line))
+           for line in outcomes + sections["outcome_titles"]):
+        problems.append("간결성: 처리 결과에서 커밋 SHA·브랜치·CI/리뷰 집계를 빼고 PR·이슈 링크로 연결")
+    return problems
+
+
+def is_concise_note(fp_norm, note_type, change_type):
+    if note_type == "work":
+        return is_area_body(fp_norm)
+    return (note_type == "change" and change_type in change_naming.KINDS
+            and f"/14_Changes/{change_type}/" in fp_norm)
 
 
 def check(file_path, text, skip=HOOK_SKIP):
@@ -266,6 +376,14 @@ def check(file_path, text, skip=HOOK_SKIP):
             violations.append(
                 "#업무/ 구체 태그 없음 — `## 관련`에 `#업무/{영역}/{하위영역}/{메뉴명}` 형태로, "
                 "중괄호를 실제 값으로 채워 작성 (docs/eval-criteria.md 기준 2: 태그 전무는 1점)")
+
+    # Check 7: apply only to notes opted in by the three pilot writers/templates.
+    if note_type in ("work", "change") and not is_simui_form and CONCISE_MARKER in text:
+        framing = FRONTMATTER_RE.match(text.replace("\r\n", "\n"))
+        if framing and is_concise_note(fp_norm, note_type, _fm_scalar(framing[1], "change_type")):
+            body = framing.string[framing.end():].lstrip()
+            if body.split("\n", 1)[0] == CONCISE_MARKER:
+                violations.extend(brevity_problems(body))
 
     return violations
 

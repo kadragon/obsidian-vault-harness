@@ -78,11 +78,22 @@ python3 .claude/agents/workflows/incident-analyze/scripts/new_incident_path.py \
 
 #### 노트 구조
 
-`99_Template/_인시던트.md` 템플릿을 기준으로 한다. 각 섹션을 다음과 같이 채운다:
+`99_Template/_인시던트.md`을 사용한다. 새 노트는 frontmatter 바로 다음 첫 내용 줄에
+`<!-- concise-note -->`을 둔다. 작성 전에 frontmatter와 `## 관련` 태그, 확인한 PR·이슈와
+공문번호를 담은 초안에서 후보를 찾는다.
+
+```bash
+python3 .claude/lib/related_notes.py - --vault . --domain "<도메인>" < "<초안 파일>"
+```
+
+후보의 `reasons`와 본문을 확인하고 직접 관련 있는 노트만
+`관련`·`관련 문서`에 합계 최대 세 건 연결한다. 아래 Wiki 피드백에서 확인한 운영 MOC도
+이 수에 포함한다. 원본 첨부는 별도로 연결한다.
 
 | 섹션 | 채우는 내용 |
 |------|-----------|
 | frontmatter | `type: change`, `change_type: incident`, `status: open`, `system`·`screen_id`(있을 때만)·`date`(발생일) — 스크립트에 넘긴 값과 같게 (`note_rules.py` Check 6이 파일명과 대조). (`date created`/`date modified`는 Linter가 자동 관리 -- 직접 넣지 않음). 공문으로 접수된 장애면 `doc_date: YYYY-MM-DD`(공문 시행일), 접수일이 다를 때만 `recv_date` 추가 -- `99_Template/_메타데이터 규칙.md` |
+| 요약 콜아웃 | 핵심 한 문장 |
 | `#` 제목 | 파일명과 같게 (`{YYYY-MM-DD} {system} {screen_id} {요약}`) |
 | `## 관련` | 태그는 **직접 작성** (`validate_tag.py --json`으로 검증. tag-validator 위임 금지 — 서브에이전트는 서브에이전트를 호출할 수 없다). 형식: `#부서/{부서명}/{직급}_{이름}` + `#업무/{영역}/{하위영역}/{메뉴명}` |
 | `## 발생 정보` | 발생 일시 (`YYYY-MM-DD HH:mm`) + 기타 맥락 |
@@ -91,9 +102,9 @@ python3 .claude/agents/workflows/incident-analyze/scripts/new_incident_path.py \
 | `## 오류 구분` | Exception 클래스명 |
 | `### PARAMETER_INFO` | 핵심 파라미터만 발췌 (code block) |
 | `### ERR_INFO` | 에러 메시지 (code block) |
-| `## 관련 문서` | **실제 관련 문서(과거 유사 인시던트 노트, 설계 문서, 운영 MOC 등) 있을 때만 포함**. 없으면 섹션(헤딩+콜아웃) 전체를 생략 — 빈 `[[ ]]` 플레이스홀더 금지 |
+| `## 관련 문서` | 고른 관련 노트와 첨부 링크. 링크가 없으면 섹션을 생략한다 |
 | `## 할 일` | `- [ ] {진단 기반 처리 항목} ➕ {오늘 날짜}`. 명시된 외부 기한만 `📅`, 작업 예정일은 `⏳`, 표시 시작일은 `🛫` (`docs/conventions.md` → Task dates) |
-| `## 처리 결과` | 해결 후 결론 (완료 시 기록) |
+| `## 처리 결과` | 처리 전에는 비운다. 완료 후 결과 한 줄과 관련 PR·이슈 링크를 남기고, 커밋 SHA·브랜치·CI/리뷰 집계는 PR에 둔다 |
 
 **사용자 정보 부족 시**: SESSION_USER_ID만 있고 부서명/사용자명을 특정할 수 없으면 `#부서/` 태그 없이 `## 발생 정보`에 `SESSION_USER_ID: {id}`로 기록한다.
 
@@ -103,7 +114,7 @@ python3 .claude/agents/workflows/incident-analyze/scripts/new_incident_path.py \
 
 1. **log.md append**: `- {오늘날짜} #incident [[{노트 경로}]] — {도메인} 생성`
 2. **MOC 확인**: `_Wiki/topics/{도메인}-운영-MOC.md` 존재 여부 점검
-   - 존재 → **양방향**: MOC `## 반복 인시던트 패턴`에 wikilink append + 이 노트 `## 관련 문서`에 `- 운영 MOC: [[{도메인}-운영-MOC]]` 역링크 추가 (contracts.md MOC 갱신 조건)
+   - 존재 → **양방향**: MOC `## 반복 인시던트 패턴`에 wikilink append + 이 노트 `## 관련 문서`에 `- 운영 MOC: [[{도메인}-운영-MOC]]` 역링크 추가 (관련 노트 세 건 한도에 포함, contracts.md MOC 갱신 조건)
    - 없음 → 동일 도메인 인시던트 수 `rg --no-ignore -l "{도메인}" 14_Changes/incident`로 카운트 → 3건+ 이면 "운영 MOC 생성을 권장합니다" 보고
 
 ### Step 6: 보고

@@ -65,6 +65,18 @@ class PostWriteTest(unittest.TestCase):
         self.assertEqual(run_runner(self.vault, "10_Areas/학사/n.md",
                                     "---\ntype: work\nstatus: open\n---\n# t\n\n#업무/학사\n\n## 관련\n\n## 할 일\n"), "")
 
+    def test_concise_note_advisory_uses_existing_runner(self):
+        body = (
+            "---\ntype: work\nstatus: open\n---\n"
+            "<!-- concise-note -->\n# t\n> [!abstract] 한 줄 요약\n> 수정합니다. 확인합니다.\n"
+            "## 관련\n#업무/학사\n## 할 일\n"
+        )
+        for tool in ("Write", "Edit"):
+            msg = run_runner(self.vault, "10_Areas/학사/n.md", body, tool=tool)
+            self.assertIn("간결성: 요약", msg)
+        msg = run_runner(self.vault, "10_Areas/학사/n.md", body.replace("<!-- concise-note -->\n", ""))
+        self.assertNotIn("간결성:", msg)
+
     def test_tag_findings(self):
         msg = run_runner(self.vault, "10_Areas/학사/n.md", BAD_TAGS)
         self.assertIn("[태그 검증 경고] n.md", msg)
