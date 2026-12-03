@@ -183,3 +183,11 @@ def test_dated_reference_retains_year_when_date_has_a_qualifier(tmp_path):
         "관련: 테스트팀-9(2025. 5. 12. 시행)"
     )
     assert [Path(row["path"]).stem for row in candidates(tmp_path, draft)] == ["2025"]
+
+
+def test_truncated_or_receipt_date_is_not_official_document_year(tmp_path):
+    for year in (2025, 2026):
+        note(tmp_path, f"12_Projects/예시/{year}.md", f"테스트팀-9({year}. 5. 12.)", type_="project")
+    assert candidates(tmp_path, "관련: 테스트팀-9(2025. 5. 12.") == []
+    draft = "---\ndoc_date: 2026-05-12\n---\n문서번호: 테스트팀-9(2025. 5. 12. 접수)"
+    assert [Path(row["path"]).stem for row in candidates(tmp_path, draft)] == ["2026"]
