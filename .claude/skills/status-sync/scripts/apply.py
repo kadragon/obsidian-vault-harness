@@ -19,12 +19,22 @@ from datetime import date, datetime
 from pathlib import Path
 
 VAULT = Path(__file__).resolve().parents[4]
-FM_RE = re.compile(r"\A(---\n)(.*?)(\n---\n)", re.DOTALL)
+NEWLINE = re.compile(r"(?:\r\n?|\n)")
+# Match physical line boundaries without splitting a CRLF pair.
+LINE_START = r"(?:\A|(?<=\n)|(?<=\r)(?!\n))"
+LINE_END = r"(?=\r|(?<!\r)\n|\Z)"
+FM_RE = re.compile(
+    rf"\A\ufeff?---{NEWLINE.pattern}(?P<fields>.*?){NEWLINE.pattern}---{NEWLINE.pattern}",
+    re.DOTALL,
+)
+OPEN_STATUS_RE = re.compile(rf"{LINE_START}status:\s*open[^\S\r\n]*{LINE_END}")
+MODIFIED_RE = re.compile(rf"{LINE_START}date modified:[^\r\n]*")
 # Match either the 10_Areas heading (`## 할 일`) or the 14_Changes heading
 # (`## 🏷 Todo`). Both point at the checkbox list where new TODOs append.
 TODO_SECTION_RE = re.compile(
-    r"(^##\s*(?:할\s*일|🏷\s*Todo)\s*$)(.*?)(?=^##\s|\Z)",
-    re.MULTILINE | re.DOTALL,
+    rf"((?:\A\ufeff|{LINE_START})##\s*(?:할\s*일|🏷\s*Todo)\s*{LINE_END})"
+    rf"(.*?)(?={LINE_START}##\s|\Z)",
+    re.DOTALL,
 )
 
 
@@ -42,23 +52,18 @@ def _resolve(rel: str) -> Path | None:
 
 
 def close_note(path: Path) -> tuple[bool, str]:
-    text = path.read_text(encoding="utf-8")
+    text = path.read_bytes().decode("utf-8")
     m = FM_RE.match(text)
     if not m:
         return False, "no frontmatter"
-    fm = m.group(2)
-    if not re.search(r"^status:\s*open\s*$", fm, re.MULTILINE):
+    fm = m.group("fields")
+    fm_new, changed = OPEN_STATUS_RE.subn("status: closed", fm, count=1)
+    if not changed:
         return False, "status is not 'open'"
-    fm_new = re.sub(r"^status:\s*open\s*$", "status: closed", fm, count=1, flags=re.MULTILINE)
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    fm_new = re.sub(
-        r"^date modified:.*$",
-        f"date modified: {now}",
-        fm_new,
-        count=1,
-        flags=re.MULTILINE,
-    )
-    path.write_text(m.group(1) + fm_new + m.group(3) + text[m.end():], encoding="utf-8")
+    fm_new = MODIFIED_RE.sub(f"date modified: {now}", fm_new, count=1)
+    updated = text[:m.start("fields")] + fm_new + text[m.end("fields"):]
+    path.write_bytes(updated.encode("utf-8"))
     return True, "ok"
 
 
@@ -74,29 +79,37 @@ def _valid_date(value: str) -> bool:
 
 
 def add_todo(path: Path, todo: str, due: str | None = None) -> tuple[bool, str]:
-    text = path.read_text(encoding="utf-8")
+    text = path.read_bytes().decode("utf-8")
     m = TODO_SECTION_RE.search(text)
     if not m:
         return False, "no '## 할 일' section"
     if due is not None and not _valid_date(due):
         return False, f"invalid due date: {due}"
     today = datetime.now().strftime("%Y-%m-%d")
-    body = m.group(2).rstrip("\n")
+    section_body = m.group(2)
+    body = section_body.rstrip("\r\n")
+    separator = (
+        NEWLINE.match(section_body, len(body))
+        or NEWLINE.search(section_body)
+        or NEWLINE.search(text)
+    )
+    newline = separator.group() if separator else "\n"
     # If the 할 일 section is a `> [!todo]` callout, keep the new item inside
     # it by quoting the line; otherwise append a bare checkbox. Match the
     # callout marker `> [!` specifically — a plain `>` blockquote mixed with
     # flat checkboxes must NOT push the new item into a quote.
     in_callout = any(ln.lstrip().startswith("> [!") for ln in body.splitlines())
     prefix = "> " if in_callout else ""
-    line = f"{prefix}- [ ] {todo.strip()} ➕ {today}"
+    todo_text = NEWLINE.sub(newline, todo.strip())
+    line = f"{prefix}- [ ] {todo_text} ➕ {today}"
     if due is not None:
         line += f" 📅 {due}"
     # Preserve a single blank line between the new item and the next section.
-    new_block = m.group(1) + body + "\n" + line + "\n\n"
+    new_block = m.group(1) + body + newline + line + newline * 2
     new_text = text[:m.start()] + new_block + text[m.end():]
     if new_text == text:
         return False, "no-op"
-    path.write_text(new_text, encoding="utf-8")
+    path.write_bytes(new_text.encode("utf-8"))
     return True, "ok"
 
 

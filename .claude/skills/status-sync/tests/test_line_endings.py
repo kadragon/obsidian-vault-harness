@@ -1,0 +1,76 @@
+"""Check that status-sync edits preserve the note's original bytes."""
+from __future__ import annotations
+
+import importlib.util
+from codecs import BOM_UTF8
+from datetime import datetime
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+SPEC = importlib.util.spec_from_file_location(
+    "status_apply_line_endings", Path(__file__).resolve().parents[1] / "scripts" / "apply.py"
+)
+apply = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(apply)
+
+NOTE = (
+    "---\nstatus: open\ndate modified: 2026-01-01\n---\n"
+    "# Work\n\n## 할 일\n\n> [!todo]+ 할 일\n> - [ ] 기존\n\n"
+    "## 처리 결과\n\n- 결과"
+)
+NOW = datetime(2026, 9, 12, 13, 14, 15)
+
+
+@pytest.fixture(params=["\n", "\r\n", "\r"], ids=["lf", "crlf", "cr"])
+def newline(request):
+    return request.param
+
+
+@pytest.fixture(params=[b"", BOM_UTF8], ids=["no-bom", "bom"])
+def bom(request):
+    return request.param
+
+
+def test_close_preserves_note_bytes(tmp_path, newline, bom):
+    path = tmp_path / "note.md"
+    path.write_bytes(bom + NOTE.replace("\n", newline).encode("utf-8"))
+    with patch.object(apply, "datetime") as clock:
+        clock.now.return_value = NOW
+        assert apply.close_note(path) == (True, "ok")
+
+    expected = NOTE.replace("status: open", "status: closed").replace(
+        "date modified: 2026-01-01", "date modified: 2026-09-12 13:14:15"
+    )
+    assert path.read_bytes() == bom + expected.replace("\n", newline).encode("utf-8")
+
+
+def test_add_todo_preserves_note_bytes(tmp_path, newline, bom):
+    path = tmp_path / "note.md"
+    path.write_bytes(bom + NOTE.replace("\n", newline).encode("utf-8"))
+    with patch.object(apply, "datetime") as clock:
+        clock.now.return_value = NOW
+        assert apply.add_todo(path, "신규") == (True, "ok")
+
+    expected = NOTE.replace("> - [ ] 기존\n", "> - [ ] 기존\n> - [ ] 신규 ➕ 2026-09-12\n")
+    assert path.read_bytes() == bom + expected.replace("\n", newline).encode("utf-8")
+
+
+def test_mixed_line_endings_preserve_surrounding_text(tmp_path):
+    path = tmp_path / "note.md"
+    original = (
+        "---\r\nstatus: open\n\r\n---\r\n# Work\n\n## 🏷 Todo\r\n"
+        "\n- [ ] Existing\r\n\r\n## Result\n- Done\n"
+    ).encode("utf-8")
+    path.write_bytes(original)
+
+    with patch.object(apply, "datetime") as clock:
+        clock.now.return_value = NOW
+        assert apply.close_note(path) == (True, "ok")
+        assert apply.add_todo(path, "New") == (True, "ok")
+
+    expected = original.replace(b"status: open", b"status: closed").replace(
+        b"- [ ] Existing\r\n", "- [ ] Existing\r\n- [ ] New ➕ 2026-09-12\r\n".encode("utf-8")
+    )
+    assert path.read_bytes() == expected
