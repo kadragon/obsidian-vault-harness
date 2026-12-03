@@ -22,12 +22,12 @@ grep -n '^##' "10_Areas/과업심의/과업심의_프로세스.md"
 
 | 요청 | 읽을 구간 | 도구 |
 | --- | --- | --- |
-| 새 회차 셋팅, 파일명 통일, hwp 변환, 첨부 목록 검증 | `표준 폴더 구조`, Step 1~5 | `prod:hwpx` |
+| 새 회차 셋팅, 파일명 통일, hwp 변환, 첨부 목록 검증 | `표준 폴더 구조`, Step 1~5 | `hwpx` |
 | 서약서·결과서·산정서 생성 | Step 6 (6-1~6-6은 스크립트 불가 시 수동 절차) | `round_setup.py generate` → `verify` |
 | 외부위원 발송, 위원별 통합본 | Step 7, 7-2 | `round_setup.py bundle` / `merge_sign_bundle.py` |
 | 위원 변경, 위원장 제척, 번호 없는 공문 | Step 8 | — |
 | 생성 서류 검증, 발주부서 최종본 대조 | Step 9 | `round_setup.py verify` / `diff-final` |
-| 승인 체크·검토의견·종합 서명란 이름·종합 산정서 | Step 10 | `prod:hwpx` `table.py` |
+| 승인 체크·검토의견·종합 서명란 이름·종합 산정서 | Step 10 | `hwpx` `table.py` |
 | 위원 회신 PDF 분리 | Step 11 | `pdf_pages.py` (확정 구간표) |
 | 결과 보고(내부결재)·결과 안내 붙임, `결재상신/` | Step 12 | `pdf_pages.py` (확정 구간표) |
 

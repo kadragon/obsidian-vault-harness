@@ -206,9 +206,11 @@ and capturing a new baseline. Missing, malformed, incompatible, and comparison-o
 reports are rejected with exit 2. Keep snapshots outside scanned note folders;
 the commands read notes without editing them.
 
-`hwpx_text.py` resolves installed `prod:hwpx` in this order: Claude marketplace,
-Claude cache, then Codex cache (`~/.codex/plugins/cache/*/prod/*/skills/hwpx/scripts/text.py`).
-Each cache tier uses natural version ordering. Regression checks:
+`hwpx_text.py` looks for `scripts/text.py` under `~/.claude/skills/hwpx`, then
+`~/.agents/skills/hwpx`. It falls back to the legacy Claude marketplace, Claude
+cache and Codex cache locations, in that order. Each command selects an installation
+that provides its required scripts. Synced Python tools also require the bundled
+`_common.py` module. Legacy cache versions use natural ordering. Regression checks:
 
 ```bash
 python3 .claude/lib/tests/test_hwpx_text.py
@@ -223,7 +225,7 @@ python3 .claude/lib/tests/test_vault_lint.py
 | `.claude/lib/validate_tag.py` | `check-tags.py` 훅 검사 · `incident-analyst`·`improvement-planner`·`training-note-manager` 에이전트 · `inbox-process` 스킬 · `improvement-plan` 워크플로우 |
 | `.claude/lib/moc_gate.py` | `inbox-process` 스킬 · `docs/workflows.md` sweep 헬스체크 |
 | `.claude/lib/hwpx_text.py` | `gwaeop-simui-review` `extract_bundle.py` · `inbox-process` 스킬(0단계·reference 갈래) · `inbox-reference-worker` 에이전트 |
-| `.claude/lib/run_tests.py` | 하네스 변경 마무리 시 전체 회귀 검사(`dev:task-review` 등) |
+| `.claude/lib/run_tests.py` | 하네스 변경 마무리 시 전체 회귀 검사(`task-review` 등) |
 
 소비자가 하나뿐인 스크립트는 그 자산의 `scripts/`에 남긴다 — 스킬이면 `{skill}/scripts/`
 (`reorg_archive.py`, `ocr_pdf.py`), 워크플로우면 `workflows/{name}/scripts/`
@@ -290,11 +292,12 @@ python3 .claude/lib/tests/test_vault_lint.py
 **Cause:** `core.autocrlf=true` combined with `.gitattributes` forcing `eol=lf` on tracked files — a stat/mtime cache mismatch (racy git) flags files as possibly-modified without any real content difference. Confirm with `git update-index --refresh` (reports `needs update`) and `git ls-files --eol <file>` (shows `i/lf w/lf`, i.e. index and working tree already match).
 **Fix:** Trust `git diff --stat HEAD` / `git diff HEAD --name-only` over the modified-file count in `git status` when scoping a commit — it reflects actual content changes. Do not assume every `git status` "modified" entry needs staging.
 
-### `dev-tools:dev-review-cycle` PR step fails / reviews empty diff in this repo
+### Review preflight sees `main` as both base and feature branch
 
-**Symptom:** `dev-review-cycle --auto` preflight returns `feature_branch == base_branch == "main"`. Step 1's `--pr` create then fails or is meaningless (head branch == base branch), and Step 2 reviewers diffing `base_branch...HEAD` see an empty diff once the commit is already pushed to `main`.
-**Cause:** This repo's `AGENTS.md` opts into direct-to-main (notes-only vault, no feature branches required — see global `CLAUDE.md` git-rule exception clause), so work often sits uncommitted on `main`. There is no CI (`.github/workflows/` absent). The skill's default flow assumes a feature branch distinct from base with a PR/CI loop.
-**Fix:** **First run the open-PR check in the next entry** — it decides which of these two paths applies. If no PR carries this work: skip Step 0, commit on `main` and `git push origin main` directly (do not attempt `--pr`), and have Step 2 diff/review against the **parent commit** (`git rev-parse HEAD~1` before pushing, or the prior `git log` SHA) instead of `base_branch`, since `base_branch` now equals `HEAD`. Step 6 (CI wait) never applies — there is no CI; stop after Step 5. Note the vault *does* use PRs in practice (#12–#16) even though direct-to-main is permitted, so "no open PRs" must be verified, never assumed.
+A PR requires a separate head branch. Run `task-new --tree` or `task-next --tree`
+when starting a harness change. These workflows pin the remote base and open a
+linked worktree. Harness PR verification runs the tests and skill documentation
+checks in `.github/workflows/tests.yml`.
 
 ### review cycle on dirty `main` while an open PR already carries the same work
 
@@ -311,7 +314,7 @@ python3 .claude/lib/tests/test_vault_lint.py
 ### local branch diverged from `origin/main` after squash-merge PRs
 
 **Symptom:** `git branch -vv` shows local `main` both ahead and behind `origin/main`; a local feature branch has commits with no matching hash upstream, even though the same work appears to already be merged.
-**Cause:** This repo merges PRs via squash/rebase (see `dev-tools:dev-review-cycle` runbook entry above — actually direct-to-main here) or a parallel session re-did equivalent work under different commit hashes. Commit-level diffing (`git log branch..origin/main`) looks scary but is misleading — it compares history shape, not content.
+**Cause:** This repo merges PRs via squash/rebase or a parallel session re-did equivalent work under different commit hashes. Commit-level diffing (`git log branch..origin/main`) looks scary but is misleading — it compares history shape, not content.
 **Fix:** Diagnose with **working-tree-vs-origin content diff**, not commit history: `git diff origin/main --stat` (run from the branch with all commits + uncommitted changes applied). If it shows near-zero diff, local work is already reflected upstream under different commits — safe to `git reset --hard origin/main` on `main` and drop the stale branch. Before deleting any branch (local or remote), confirm with `gh pr list --state all --json headRefName,state,mergedAt` that its PR is `MERGED`, not just that the diff looks small. Preserve any local-only files (e.g. gitignored-but-force-added files like `.gitattributes`) by `git show <old-branch>:<path>` before resetting.
 
 ### session start reports `[git-sync]` diverged / behind `origin/main`
@@ -405,26 +408,11 @@ action/reference는 실행 모드가 아니라 문서 분류 결과다).
 
 ## Harness Maintenance
 
-외부 스킬 의존 (`prod:*`, 마켓플레이스 `kadragon/prod`): `knue-gongmun-draft`은 `prod:gongmun-draft`
-문체 감사에, `knue-report-draft`는 `prod:report-draft` 절차·lint·게이트에, `gwaeop-simui-review`·`inbox-process`는
-`prod:hwpx` 추출(`~/.claude/plugins/marketplaces/kadragon/prod/skills/hwpx`)에 의존한다.
-외부 스킬이 없거나 깨지면 해당 스킬이 조용히 무력화되므로, 의존 규칙의 최소 스냅샷은 각 SKILL.md 쪽에
-인라인으로 유지하고 외부 변경 시 스냅샷을 갱신한다 (skill-review-2026-10).
+The KNUE drafting skills use the shared `gongmun-draft` and `report-draft` skills.
+The inbox and committee workflows use the shared `hwpx` tools. Sync these skills
+from agent-home when an installed copy is missing.
 
-Plugin: `kadragon/dev-tools` (versioned cache — locate current scripts per OS below).
-
-**macOS (zsh/bash):**
-```bash
-SCRIPTS=$(find ~/.claude/plugins/cache/kadragon/dev-tools -name "validate-harness.sh" | sort -V | tail -1 | xargs dirname)
-bash "$SCRIPTS/validate-harness.sh"
-bash "$SCRIPTS/symlink-guard.sh"
-python3 "$SCRIPTS/reconcile-harness.py"
-```
-
-**Windows (PowerShell):**
-```powershell
-$SCRIPTS = Get-ChildItem "$env:USERPROFILE\.claude\plugins\cache\kadragon\dev-tools" -Recurse -Filter "validate-harness.sh" | Sort-Object FullName | Select-Object -Last 1 | Split-Path
-bash "$SCRIPTS/validate-harness.sh"
-bash "$SCRIPTS/symlink-guard.sh"
-python3 "$SCRIPTS/reconcile-harness.py"
-```
+The `harness-init` skill owns `validate-harness.sh`, `symlink-guard.sh`, and
+`reconcile-harness.py`. Use the `scripts/` directory next to its installed
+`SKILL.md`. Run the harness tests and skill documentation checks from the vault
+root using the commands in `.github/workflows/tests.yml`.

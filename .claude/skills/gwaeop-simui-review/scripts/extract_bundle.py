@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """과업심의 자료 번들을 일괄 텍스트 추출한다.
 
-.hwpx      → prod:hwpx 플러그인의 text.py (표 포함 markdown, .claude/lib/hwpx_text.py 경유)
+.hwpx      → hwpx 스킬의 text.py (표 포함 markdown, .claude/lib/hwpx_text.py 경유)
 .hwp       → 레거시 바이너리. 변환 필요로만 표시 (NEEDS_HWPX)
 .pdf       → PyMuPDF 텍스트 레이어. 페이지 단위로 판정해 전면 스캔본은
              SCANNED, 텍스트/이미지 혼재본은 OK+OCR 로 표시 (둘 다 OCR 대상)
@@ -290,7 +290,7 @@ def walk(root: str, out: str, text_py: str | None, rel_prefix: str = "") -> list
             if ext == ".hwpx":
                 status = extract_hwpx(src, dst, text_py)
             elif ext == ".hwp":
-                # prod:hwpx 의 text.py 는 ZIP 기반 HWPX 만 읽으므로 OLE 본문을 직접 읽는다.
+                # The hwpx text tool only reads ZIP-based HWPX; read the OLE body directly.
                 # 암호·배포용 문서처럼 못 읽는 경우만 NEEDS_HWPX 로 변환을 요구한다.
                 status = extract_hwp(src, dst)
             elif ext == ".pdf":
@@ -321,7 +321,7 @@ def main(argv: list[str] | None = None) -> int:
     os.makedirs(args.out, exist_ok=True)
     text_py = find_hwpx_text_py()
     if not text_py:
-        print("[warn] prod:hwpx text.py 를 찾지 못함 — .hwpx 추출 생략", file=sys.stderr)
+        print("[warn] hwpx 스킬의 scripts/text.py를 찾지 못함 — .hwpx 추출 생략", file=sys.stderr)
 
     rows = walk(args.bundle, args.out, text_py)
 

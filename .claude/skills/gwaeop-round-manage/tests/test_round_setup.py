@@ -248,7 +248,7 @@ class GenerateVerifyTests(unittest.TestCase):
             d = next(d for d in rs.plan(r) if d.kind == rs.DOC_SUMMARY_RESULT)
             self.assertIn("검토의견 공란", rs.check_doc(r, d, ["[검토의견]"]))
 
-    def test_invalid_output_is_removed(self):
+    def test_invalid_output_is_not_published(self):
         td = tempfile.TemporaryDirectory()
         self.addCleanup(td.cleanup)
         rd = write_round(Path(td.name) / "r", members=MEMBERS5[:2])
@@ -258,6 +258,17 @@ class GenerateVerifyTests(unittest.TestCase):
             rc, _ = quiet(rs.main, ["generate", str(rd)])
         self.assertEqual(rc, 1)
         self.assertEqual(list(rd.rglob("*.hwpx")), [])
+
+    def test_failed_validation_preserves_existing_output(self):
+        rd = self.run_round(MEMBERS5[:2])
+        originals = {path: path.read_bytes() for path in rd.rglob("*.hwpx")}
+        self.assertTrue(originals)
+        bad = subprocess.CompletedProcess([], 1, "bad", "")
+        with mock.patch.object(rs, "find_hwpx_scripts", return_value=rd), \
+                mock.patch.object(rs, "run_py", return_value=bad):
+            rc, _ = quiet(rs.main, ["generate", str(rd), "--force"])
+        self.assertEqual(rc, 1)
+        self.assertEqual({path: path.read_bytes() for path in rd.rglob("*.hwpx")}, originals)
 
     def test_mimetype_first_and_stored(self):
         rd = self.run_round(MEMBERS5[:2])
@@ -311,13 +322,23 @@ class BundleArgTests(unittest.TestCase):
 
 
 class HwpxScriptsTests(unittest.TestCase):
-    def test_codex_cache_tier_is_found(self):
+    def test_partial_claude_install_does_not_hide_legacy_validator(self):
         with tempfile.TemporaryDirectory() as td:
-            scripts = Path(td) / ".codex/plugins/cache/m/prod/1.0.0/skills/hwpx/scripts"
-            scripts.mkdir(parents=True)
-            (scripts / "text.py").write_text("")
+            claude = Path(td) / ".claude/skills/hwpx/scripts"
+            legacy = Path(td) / ".codex/plugins/cache/m/prod/1.0.0/skills/hwpx/scripts"
+            claude.mkdir(parents=True)
+            legacy.mkdir(parents=True)
+            (claude / "text.py").touch()
+            (claude / "_common.py").touch()
+            (legacy / "validate.py").touch()
             with mock.patch.dict("os.environ", {"HOME": td, "USERPROFILE": td}):
-                self.assertEqual(rs.find_hwpx_scripts(), scripts)
+                self.assertEqual(rs.find_hwpx_scripts("validate.py"), legacy)
+                self.assertEqual(rs.find_hwpx_scripts("text.py"), claude)
+                with self.assertRaises(SystemExit):
+                    rs.find_hwpx_scripts("validate.py", "text.py")
+                (claude / "validate.py").touch()
+                (claude / "_common.py").unlink()
+                self.assertEqual(rs.find_hwpx_scripts("validate.py"), legacy)
 
 
 class DiffFinalTests(unittest.TestCase):

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Extract text from a .hwpx file through the installed prod:hwpx ``text.py``.
+"""Extract text from a .hwpx file through the installed hwpx ``text.py``.
 
 Shared by gwaeop-simui-review ``extract_bundle.py`` and the inbox-process reference
 branch so both entry points resolve the same tool the same way. stdlib only.
@@ -23,28 +23,41 @@ import sys
 import tempfile
 
 # Expanded per call, not at import, so HOME/USERPROFILE overrides take effect.
-HWPX_GLOBS = [
-    "~/.claude/plugins/marketplaces/*/prod/skills/hwpx/scripts/text.py",
-    "~/.claude/plugins/cache/*/prod/*/skills/hwpx/scripts/text.py",
-    "~/.codex/plugins/cache/*/prod/*/skills/hwpx/scripts/text.py",
+HWPX_SKILL_DIRS = (
+    "~/.claude/skills/hwpx/scripts",
+    "~/.agents/skills/hwpx/scripts",
+)
+LEGACY_HWPX_GLOBS = [
+    "~/.claude/plugins/marketplaces/*/prod/skills/hwpx/scripts",
+    "~/.claude/plugins/cache/*/prod/*/skills/hwpx/scripts",
+    "~/.codex/plugins/cache/*/prod/*/skills/hwpx/scripts",
 ]
 
 
-def find_text_py() -> str | None:
-    """Prefer Claude marketplace, Claude cache, then Codex cache; newest per tier."""
-    for pattern in HWPX_GLOBS:
+def find_scripts_dir(first_script: str, *other_scripts: str) -> str | None:
+    """Find one HWPX installation containing every requested script."""
+    required_scripts = (first_script, *other_scripts)
+    synced_files = required_scripts
+    if any(name.endswith(".py") for name in required_scripts):
+        synced_files += ("_common.py",)
+    for path in HWPX_SKILL_DIRS:
+        directory = os.path.expanduser(path)
+        if all(os.path.isfile(os.path.join(directory, name)) for name in synced_files):
+            return directory
+    for pattern in LEGACY_HWPX_GLOBS:
         # Natural sort so cache version 0.10.0 outranks 0.9.0.
         hits = sorted(glob.glob(os.path.expanduser(pattern)),
-                      key=lambda p: [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", p)])
-        if hits:
-            return hits[-1]
+                      key=lambda p: [int(t) if t.isdigit() else t for t in re.split(r"(\d+)", p)],
+                      reverse=True)
+        for directory in hits:
+            if all(os.path.isfile(os.path.join(directory, name)) for name in required_scripts):
+                return directory
     return None
 
 
-def find_scripts_dir() -> str | None:
-    """The prod:hwpx ``scripts/`` folder holding ``text.py`` and its sibling tools."""
-    text_py = find_text_py()
-    return os.path.dirname(text_py) if text_py else None
+def find_text_py() -> str | None:
+    directory = find_scripts_dir("text.py")
+    return os.path.join(directory, "text.py") if directory else None
 
 
 def extract_hwpx(src: str, dst: str, text_py: str | None) -> str:
@@ -95,7 +108,7 @@ def main(argv: list[str] | None = None) -> int:
         return 3
     text_py = find_text_py()
     if not text_py:
-        print("UNVERIFIED: prod:hwpx text.py not found (plugin not installed)", file=sys.stderr)
+        print("UNVERIFIED: hwpx skill's scripts/text.py not found", file=sys.stderr)
         return 3
 
     if args.out:

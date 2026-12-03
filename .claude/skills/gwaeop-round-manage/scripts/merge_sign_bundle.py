@@ -10,7 +10,7 @@
 4. --replace 값 교체 (예: 동의서의 직전 회차 값) → strip-lineseg.
 5. pack → validate.py → (선택) 쪽수 확인·PDF 저장.
 
-Windows + 한글 + pywin32 필요. prod:hwpx 플러그인 스크립트를 사용한다.
+Windows + 한글 + pywin32 필요. hwpx 스킬 스크립트를 사용한다.
 
 예:
   python3 merge_sign_bundle.py -o "202609_제9차과업심의_장길산.hwpx" --expect-pages 5 \\
@@ -31,7 +31,6 @@ import sys
 import tempfile
 from pathlib import Path
 
-# prod:hwpx 경로 해석은 .claude/lib/hwpx_text.py와 공유한다 (Codex 캐시 계층 포함).
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
 from hwpx_text import find_scripts_dir  # noqa: E402
 
@@ -39,10 +38,10 @@ PLACEHOLDER_ID = "2147483648"  # 한글이 여러 문단에 쓰는 자리표시 
 P_ID = re.compile(r'(<hp:p id=")(\d+)(")')
 
 
-def find_hwpx_scripts() -> Path:
-    d = find_scripts_dir()
+def find_hwpx_scripts(*required_scripts: str) -> Path:
+    d = find_scripts_dir(*required_scripts)
     if not d:
-        sys.exit("prod:hwpx 플러그인 scripts 폴더를 찾지 못함")
+        sys.exit(f"hwpx 스킬에서 필요한 스크립트를 찾지 못함: {', '.join(required_scripts)}")
     return Path(d)
 
 
@@ -138,7 +137,10 @@ def main() -> int:
     for p in a.parts:
         if not p.is_file():
             sys.exit(f"입력 없음: {p}")
-    scripts = find_hwpx_scripts()
+    required_scripts = ["office.py", "validate.py"]
+    if a.replace:
+        required_scripts.append("table.py")
+    scripts = find_hwpx_scripts(*required_scripts)
 
     with tempfile.TemporaryDirectory(prefix="merge_sign_") as tmp:
         t = Path(tmp)

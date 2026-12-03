@@ -40,7 +40,6 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 FORMS = HERE.parent / "assets" / "forms"
 MERGE = HERE / "merge_sign_bundle.py"
-# prod:hwpx 경로 해석은 .claude/lib/hwpx_text.py와 공유한다 (Codex 캐시 계층 포함).
 sys.path.insert(0, str(HERE.parents[2] / "lib"))
 from hwpx_text import find_scripts_dir  # noqa: E402
 
@@ -306,10 +305,10 @@ def find_nfc(p: Path) -> Path | None:
     return hits[0] if hits else None
 
 
-def find_hwpx_scripts() -> Path:
-    d = find_scripts_dir()
+def find_hwpx_scripts(*required_scripts: str) -> Path:
+    d = find_scripts_dir(*required_scripts)
     if not d:
-        sys.exit("prod:hwpx 플러그인 scripts 폴더를 찾지 못함")
+        sys.exit(f"hwpx 스킬에서 필요한 스크립트를 찾지 못함: {', '.join(required_scripts)}")
     return Path(d)
 
 
@@ -331,17 +330,20 @@ def cmd_generate(a) -> int:
     existing = [t for _, t in targets if t.exists()]
     if existing and not a.force:
         sys.exit(f"이미 있는 파일 {len(existing)}건 (예: {existing[0].name}) — 덮어쓰려면 --force")
-    hx = None if a.no_validate else find_hwpx_scripts()
+    hx = None if a.no_validate else find_hwpx_scripts("validate.py")
     fails = 0
     for d, t in targets:
         t.parent.mkdir(parents=True, exist_ok=True)
-        t.write_bytes(render(FORM_OF[d.kind], values(r, d), k))
-        if hx:
-            res = run_py(hx / "validate.py", "validate", t, "--baseline", FORMS / f"{FORM_OF[d.kind]}.hwpx")
-            if res.returncode:
-                fails += 1
-                t.unlink()  # INVALID 파일을 남기면 텍스트 기반 verify가 통과시킨다
-                print(f"INVALID {t.name} (삭제)\n{res.stdout}{res.stderr}")
+        with tempfile.TemporaryDirectory(prefix=".hwpx-", dir=t.parent) as tmp:
+            candidate = Path(tmp) / t.name
+            candidate.write_bytes(render(FORM_OF[d.kind], values(r, d), k))
+            if hx:
+                res = run_py(hx / "validate.py", "validate", candidate, "--baseline", FORMS / f"{FORM_OF[d.kind]}.hwpx")
+                if res.returncode:
+                    fails += 1
+                    print(f"INVALID {t.name} (반영 보류)\n{res.stdout}{res.stderr}")
+                    continue
+            candidate.replace(t)
     print(f"generate: {len(targets)}건 → {out_root}" + ("" if hx else " (validate 생략)") + (f", INVALID {fails}건" if fails else ""))
     return 1 if fails else 0
 
@@ -514,7 +516,7 @@ def expand(src: Path, work: Path) -> list[Path]:
             iso = work / "_hwp" / f.name
             iso.parent.mkdir(exist_ok=True)
             f.replace(iso)
-            conv = find_hwpx_scripts() / "convert_hwp.ps1"
+            conv = find_hwpx_scripts("convert_hwp.ps1") / "convert_hwp.ps1"
             res = subprocess.run(["powershell", "-ExecutionPolicy", "Bypass", "-File", str(conv), "-Path", str(iso)],
                                  capture_output=True, text=True, encoding="utf-8", errors="replace")
             h = iso.with_suffix(".hwpx")
@@ -531,7 +533,7 @@ def comparable_text(f: Path) -> list[str] | None:
     s = f.suffix.lower()
     lines: list[str] = []
     if s == ".hwpx":
-        res = run_py(find_hwpx_scripts() / "text.py", "extract", f, "--include-tables")
+        res = run_py(find_hwpx_scripts("text.py") / "text.py", "extract", f, "--include-tables")
         if res.returncode:
             return None
         lines = [l.rstrip() for l in res.stdout.splitlines() if l.strip()]
