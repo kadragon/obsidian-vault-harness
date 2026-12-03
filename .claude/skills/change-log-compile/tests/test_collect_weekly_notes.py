@@ -95,12 +95,36 @@ def test_category_map_known_areas():
     assert cw.CATEGORY_MAP["수업성적"] == "학사"
     assert cw.CATEGORY_MAP["교수업적"] == "행정"
     assert cw.CATEGORY_MAP["AI플랫폼"] == "공통"
+    for area in ("부속공통", "사도교육원", "종합교육연수원", "인권센터", "장애학생지원센터", "정보전산원", "교수지원과", "대학본부"):
+        assert cw.CATEGORY_MAP[area] == "부속"
+    assert cw.infer_area_from_tag("#업무/행정/사도교육원") == "사도교육원"
+    assert cw.infer_area_from_tag("#업무/부속/대학본부/QS") == "대학본부"
 
 
 def test_infer_area_from_tag_alias_and_two_level():
     assert cw.infer_area_from_tag("#업무/수업/성적관리") == "수업성적"
     assert cw.infer_area_from_tag("#업무/학사/수업성적/성적관리") == "수업성적"
     assert cw.infer_area_from_tag("태그 없음") is None
+
+
+def test_collect_14changes_classifies_attached_tags(tmp_path):
+    folder = tmp_path / "14_Changes" / "improvement"
+    folder.mkdir(parents=True)
+    cases = {
+        "legacy": ("#업무/기타/사도교육원/외박신청", "사도교육원", "부속"),
+        "current": ("#업무/부속/인권센터", "인권센터", "부속"),
+        "other": ("#업무/기타/수업성적", "기타", "기타"),
+    }
+    for name, (tag, _, _) in cases.items():
+        (folder / f"{name}.md").write_text(
+            f"---\ntype: change\n---\n# {name}\n{tag}\n- [x] Done ✅ 2026-09-30\n",
+            encoding="utf-8",
+        )
+
+    notes, excluded = cw.collect_14changes(tmp_path, date(2026, 9, 28), date(2026, 10, 4))
+
+    assert {note["title"]: (note["tag"], note["area"], note["category"]) for note in notes} == cases
+    assert excluded == []
 
 
 def test_collect_10areas_tmp_path_week_filter(tmp_path):

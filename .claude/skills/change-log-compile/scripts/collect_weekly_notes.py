@@ -68,6 +68,14 @@ CATEGORY_MAP: dict[str, str] = {
     "교수업적": "행정",
     "시설물이용": "행정",
     "전임교원공채": "부속",
+    "부속공통": "부속",
+    "사도교육원": "부속",
+    "종합교육연수원": "부속",
+    "인권센터": "부속",
+    "장애학생지원센터": "부속",
+    "정보전산원": "부속",
+    "교수지원과": "부속",
+    "대학본부": "부속",
     "강사료퇴직금": "행정",
     "교육연구학생지도": "행정",
     "AI플랫폼": "공통",
@@ -186,8 +194,11 @@ def infer_area_from_tag(text: str) -> str | None:
     if alias is not None:
         return alias
 
-    # Special case: #업무/학사/{area}/... or #업무/행정/{area}/... — use second segment
-    if first in ("학사", "행정") and second:
+    # Older change notes put known attached domains under 기타.
+    if first == "기타" and second and CATEGORY_MAP.get(second) == "부속":
+        return second
+
+    if first in ("학사", "행정", "부속") and second:
         # Direct match
         if second in CATEGORY_MAP:
             return second
