@@ -122,8 +122,8 @@ def extract(text: str, path: Path | None = None, domain: str = "") -> Signals:
         if labeled:
             owned.add(key)
 
-    # doc_date dates the note's own number. A number that also carries a date here, even one the
-    # strict form rejected, is a cross-reference unless a label claims it as the note's own.
+    # doc_date dates the note's own number. An already dated number needs an ownership label
+    # to receive an additional year.
     doc_date = _fm_scalar(fm, "doc_date") or ""
     contested = doc_years.keys() | unparsed
     primary = (bare - contested) | (owned & contested)
@@ -135,7 +135,12 @@ def extract(text: str, path: Path | None = None, domain: str = "") -> Signals:
         except ValueError:
             pass
         else:
-            doc_years.setdefault(next(iter(primary)), set()).add(doc_date[:4])
+            number = next(iter(primary))
+            year = doc_date[:4]
+            # A same-year dated number could be the note's own. Require an explicit label
+            # before assigning that year to a different number.
+            if number in owned or all(year not in years for years in doc_years.values()):
+                doc_years.setdefault(number, set()).add(year)
     return Signals(fields, doc_years, unscoped)
 
 
