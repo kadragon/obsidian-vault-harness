@@ -20,7 +20,8 @@ TAG_RE = re.compile(r"(?<![\w/#])#(업무|부서)/([\w-]+(?:/[\w-]+)*)(?![\w/{-]
 WIKI_RE = re.compile(r"\[\[([^\]\n#|]+)(?:[#|][^\]\n]*)?\]\]")
 SCREEN_RE = re.compile(rf"(?<!\w){SCREEN_ID_RE.pattern}(?!\w)", re.IGNORECASE)
 SYSTEM_RE = re.compile(
-    r"(?<![\w/.-])(" + "|".join(map(re.escape, SYSTEMS)) + r")(?![A-Za-z0-9_/.-])",
+    r"(?<![\w/.-])(" + "|".join(map(re.escape, SYSTEMS))
+    + r")(?:에서는|에서도|에서|에는|에도|으로|의|에|은|는|이|가|을|를|와|과|로|도|만)?(?![\w/.-])",
     re.IGNORECASE,
 )
 REF_URL_RE = re.compile(
@@ -30,7 +31,7 @@ REF_URL_RE = re.compile(
 BARE_REF_RE = re.compile(r"(?<![\w/#])(PR|issue|이슈)\s*#?\s*(\d+)\b", re.IGNORECASE)
 DOC_RE = re.compile(
     r"(?<![\w/-])([가-힣A-Za-z][가-힣A-Za-z0-9·]*?(?:과|팀|원|실|국|부|단|처|본부|센터|위원회))"
-    r"[ \t]*[-–][ \t]*(\d+)\b(?:[ \t`]*\([ \t]*(?:시행[ \t]+)?(20\d{2})[. /-])?"
+    r"[ \t]*[-–][ \t]*(\d+)(?![A-Za-z0-9_])(?:[ \t`]*\([ \t]*(?:시행[ \t]+)?(20\d{2})[. /-])?"
 )
 SCORE = {
     "screen_id": 64, "issue_pr": 64, "document_number": 64, "person": 16,
@@ -55,7 +56,7 @@ def extract(text: str, path: Path | None = None, domain: str = "") -> Signals:
     fields = {key: set() for key in SCORE}
     departments = {value for kind, value in tags if kind == "부서"}
     fields["department"] = {value.split("/")[0] for value in departments}
-    fields["person"] = {value for value in departments if "/" in value}
+    fields["person"] = {value for value in departments if re.fullmatch(r"[^/]+/[^/]+_[^_/]+", value)}
     fields["domain_moc"] = {value.split("/")[0] for kind, value in tags if kind == "업무"}
     fields["domain_moc"].update(
         Path(target).stem.removesuffix(MOC_SUFFIX)
@@ -86,12 +87,13 @@ def extract(text: str, path: Path | None = None, domain: str = "") -> Signals:
     doc_date = _fm_scalar(fm, "doc_date") or ""
     known_year = doc_date[:4] if re.fullmatch(r"20\d{2}-\d\d-\d\d", doc_date) else ""
     doc_numbers = DOC_RE.findall(visible)
-    if len({(office, number) for office, number, _ in doc_numbers}) != 1:
-        known_year = ""
     for office, number, year in doc_numbers:
         years = doc_years.setdefault(f"{office}-{number}", set())
-        if year or known_year:
-            years.add(year or known_year)
+        if year:
+            years.add(year)
+    unknown_years = [years for years in doc_years.values() if not years]
+    if known_year and len(unknown_years) == 1:
+        unknown_years[0].add(known_year)
     return Signals(fields, doc_years, unscoped)
 
 

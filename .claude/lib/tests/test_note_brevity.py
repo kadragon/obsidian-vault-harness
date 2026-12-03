@@ -83,7 +83,28 @@ def test_outcome_may_describe_ci_or_documentation_changes():
                                       "CI/CD 설정과 docs/conventions.md를 반영했습니다.")) == []
 
 
-def test_subheadings_and_footer_do_not_count_as_content_lines():
+def test_subheadings_and_thematic_breaks_do_not_count_as_content_lines():
     body = BASE.replace("> - 파일 선택을 취소할 수 있습니다.",
                         "### 세부\n> - 파일 선택을 취소할 수 있습니다.")
-    assert warnings(WORK, body + "\n---\n\n별도 메모\n") == []
+    assert warnings(WORK, body.replace("> - 취소 시 기존 자료", "> ---\n> - 취소 시 기존 자료")) == []
+    too_many = body.replace("## 할 일", "---\n- 네 번째 사실입니다.\n## 할 일")
+    assert any("현황" in msg for msg in warnings(WORK, too_many))
+
+
+def test_dotted_dates_keep_sentence_final_periods_outside_parentheses():
+    assert note_rules._more_than_one_sentence("제출 기한은 2026. 3. 12. 별도로 안내합니다.")
+    assert not note_rules._more_than_one_sentence("2026. 3. 12. 협의 예정")
+    assert not note_rules._more_than_one_sentence("공문(2026. 3. 12.)에 따라 처리합니다.")
+
+
+def test_year_month_and_shortened_date_range_are_single_sentence_fragments():
+    for line in (
+        "2026. 3. 12. ~ 3. 20. 기간에 접수합니다.",
+        "2026. 3. 12.~3. 20. 접수합니다.",
+        "2026. 3. 12.(목) ∼ 2026. 3. 20. 자료를 받습니다.",
+        "회의는 2026. 3. 12. ~ 3. 20. 기간에 열립니다.",
+        "2026. 3. 회의를 엽니다.",
+        "2026. 3. 12.~3. 20.에 접수합니다.",
+    ):
+        assert not note_rules._more_than_one_sentence(line), line
+    assert note_rules._more_than_one_sentence("제출 기한은 2026. 3. 12. 별도로 안내합니다.")

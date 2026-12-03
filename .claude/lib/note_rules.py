@@ -27,6 +27,12 @@ LIST_RE = re.compile(r"^\s*(?:[-+*]|\d+[.)])(?:[ \t]+|$)")
 FENCE_RE = re.compile(r"^\s*(?:>\s*)*(`{3,}|~{3,})(.*)$")
 TRACKER_URL = r"https?://[^\s<>()[\]]+/(?:issues|pulls?|merge_requests)/\d+(?![\w/])"
 TRACKER_LINK_RE = re.compile(rf"\[[^\]\n]+\]\({TRACKER_URL}[^)\s]*\)|<?{TRACKER_URL}[^\s>]*>?")
+DOTTED_DATE_RE = re.compile(
+    r"(?<!\w)(?:19|20)\d{2}\.[ \t]*\d{1,2}(?!\d)"
+    r"(?:\.[ \t]*\d{1,2}(?!\d)"
+    r"(?:\.?[ \t]*(?:\([월화수목금토일]\)[ \t]*)?[~∼–-][ \t]*"
+    r"(?:(?:19|20)\d{2}\.[ \t]*)?\d{1,2}\.[ \t]*\d{1,2}(?!\d))?)?(\.)?"
+)
 DELIVERY_METADATA_RE = re.compile(
     r"(?<![\w/])(?:refs/heads/|(?:feat|fix|hotfix|chore|refactor|harness|"
     r"feature|bugfix|release|incident|improvement|debt|task)/)[\w.-]+"
@@ -140,7 +146,14 @@ def lines_outside_fences(text):
 
 def _more_than_one_sentence(text):
     text = re.sub(r"`[^`]+`|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|https?://\S+", "항목", text)
-    text = re.sub(r"(?<!\w)(?:19|20)\d{2}\.[ \t]*\d{1,2}\.[ \t]*\d{1,2}(?!\d)\.?", "날짜", text)
+    def mask_date(match):
+        after = text[match.end():].lstrip()
+        period = match[1] or ""
+        if match.start() == 0 or after.startswith((")", "기간", "기준")):
+            period = ""
+        return "날짜" + period
+
+    text = DOTTED_DATE_RE.sub(mask_date, text)
     return bool(re.search(r'[.!?。！？]+[)\]"”’*]*\s+[^\s.!?。！？]', text))
 
 
@@ -171,11 +184,11 @@ def _concise_sections(body):
             if section == "outcome":
                 sections["outcome_titles"].append(title)
             continue
-        if re.fullmatch(r"(?:-{3,}|\*{3,}|_{3,})", line.strip()):
-            section = None
         if not section:
             continue
         value = re.sub(r"^\s*> ?", "", line).strip()
+        if re.fullmatch(r"(?:-{3,}|\*{3,}|_{3,})", value):
+            continue
         if re.match(r"^\[!\w+\]", value):
             if section == "outcome":
                 sections["outcome_titles"].append(value)
