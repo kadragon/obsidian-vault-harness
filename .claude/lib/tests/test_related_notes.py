@@ -173,3 +173,13 @@ def test_document_number_requires_years_with_a_repeated_cross_reference(tmp_path
     assert kinds(rows[0]) == {"document_number": ["테스트팀-10"]}
     assert candidates(tmp_path, "테스트팀-10") == []
     assert candidates(tmp_path, draft + "\n테스트처-77") == []
+
+
+def test_dated_reference_retains_year_when_date_has_a_qualifier(tmp_path):
+    for year in (2025, 2026):
+        note(tmp_path, f"12_Projects/예시/{year}.md", f"테스트팀-9({year}. 5. 12.)", type_="project")
+    draft = (
+        "---\ndoc_date: 2026-05-12\n---\n문서번호: 테스트팀-10(2026. 5. 12.)\n"
+        "관련: 테스트팀-9(2025. 5. 12. 시행)"
+    )
+    assert [Path(row["path"]).stem for row in candidates(tmp_path, draft)] == ["2025"]
