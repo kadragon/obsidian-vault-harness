@@ -51,11 +51,17 @@ recv_date: YYYY-MM-DD                 # 선택 — 접수일, doc_date와 다를
 
 ## Task dates
 
-Use `➕ YYYY-MM-DD` for the date a task was added. `📅 YYYY-MM-DD` is optional:
-omit it when no deadline is known, and preserve an explicitly supplied weekend
-date. `✅ YYYY-MM-DD` records completion on checked items. Every supplied date must
-be a valid calendar date in `YYYY-MM-DD` form; the date hook checks this without
-requiring an unknown deadline.
+Use `➕ YYYY-MM-DD` for the date a task was added and `✅ YYYY-MM-DD` when it is completed.
+
+- `📅 YYYY-MM-DD` (due) records an explicit external deadline, such as an official
+  submission, reply, procurement review, or budget deadline. Preserve the given
+  date even if it falls on a weekend.
+- `⏳ YYYY-MM-DD` (scheduled) records the day you plan to work on the task.
+- `🛫 YYYY-MM-DD` (start) records the earliest day the task should surface for work.
+
+Add these three dates only when the corresponding date is known. The date hook
+validates the format and calendar date. The dashboard counts overdue tasks by
+their `📅` date.
 
 ## Tag System
 

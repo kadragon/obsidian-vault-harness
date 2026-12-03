@@ -54,7 +54,7 @@ python3 .claude/agents/workflows/improvement-plan/scripts/new_improvement_path.p
 |------|-----------|
 | frontmatter | `type: change`, `change_type: improvement`, `status: open`, `system`·`screen_id`(있을 때만)·`date`(완료일) — 스크립트에 넘긴 값과 같게 (`note_rules.py` Check 6이 파일명과 대조). (`date created`/`date modified`는 Linter가 자동 관리 -- 직접 넣지 않음). 공문에서 비롯된 개선이면 `doc_date: YYYY-MM-DD`(공문 시행일), 접수일이 다를 때만 `recv_date` 추가 -- `99_Template/_메타데이터 규칙.md` |
 | `#` 제목 | 파일명과 같게 (`{YYYY-MM-DD} {system} {screen_id} {요약}`) |
-| `## 🏷 Todo` | `- [ ] {구체적 작업 항목} 📅 {YYYY-MM-DD} ➕ {오늘 날짜}` |
+| `## 🏷 Todo` | `- [ ] {구체적 작업 항목} ➕ {오늘 날짜}`. 명시된 외부 기한만 `📅`, 작업 예정일은 `⏳`, 표시 시작일은 `🛫` (`docs/conventions.md` → Task dates) |
 | `## 📑 메뉴` | `{메뉴코드} / #업무/{영역}/{하위영역}/{메뉴명}` |
 | `## 📂 관련 파일` | `{파일명.xml}` 또는 `{프로시저명}` |
 | `## 📡 수정 사유` | 왜 이 변경이 필요한지 |

@@ -46,7 +46,7 @@ obsidian help <command>    # 특정 명령어 상��� 옵션
 - 반기 판단: 1~6월 = 상반기, 7~12월 = 하반기
 - Frontmatter에 `tags`, `systems`, `people`, `area` 필드 넣지 않음
 - `date created`, `date modified`는 Linter가 자동 관리 -- 직접 설정 불필요
-- Task 형식: `- [ ] 내용 📅 {due date} ➕ {created date}`
+- 할 일은 `- [ ] 내용 ➕ YYYY-MM-DD`로 작성한다. 명시된 외부 기한은 `📅`, 작업 예정일은 `⏳`, 나중에 표시할 시작일은 `🛫`를 쓴다 (`docs/conventions.md` → Task dates).
 - `90_Archive/`에 파일 생성하지 않음
 
 ## ���러 핸들링

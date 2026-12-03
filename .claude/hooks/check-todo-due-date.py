@@ -10,9 +10,13 @@ from hook_io import run_standalone
 DATE_MARKERS = {
     "➕": "추가일",
     "📅": "마감일",
+    "⏳": "예정일",
+    "🛫": "시작일",
     "✅": "완료일",
 }
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
+TASK_RE = re.compile(r"^\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[([ xX])\](?=\s|$)")
+FENCE_RE = re.compile(r"^\s*(?:>\s*)*(`{3,}|~{3,})(.*)$")
 SKIP = ["99_Template", "/docs/", "/.claude/", "90_Archive", "20_Training", "backlog.md", "tasks.md"]
 
 
@@ -54,27 +58,36 @@ def check(fp, tool_name=None):
         return None
 
     try:
-        text = p.read_text(encoding="utf-8")
+        text = p.read_text(encoding="utf-8-sig")
     except Exception:
         return None
 
     warnings = []
+    fence = ""
     for line in text.splitlines():
-        is_open = bool(re.search(r"- \[ \]", line))
-        is_done = bool(re.search(r"- \[[xX]\]", line))
-        if not (is_open or is_done):
+        marker = FENCE_RE.match(line)
+        if marker:
+            run, tail = marker.groups()
+            if not fence:
+                fence = run
+            elif run[0] == fence[0] and len(run) >= len(fence) and not tail.strip():
+                fence = ""
+            continue
+        if fence:
+            continue
+        task = TASK_RE.match(line)
+        if not task:
             continue
 
         issues = []
         created_issue = _date_issue(line, "➕", required=True)
         if created_issue:
             issues.append(created_issue)
-        # A deadline is optional when the source does not specify one. When the
-        # marker is present, however, its value must be a real calendar date.
-        due_issue = _date_issue(line, "📅", required=False)
-        if due_issue:
-            issues.append(due_issue)
-        if is_done:
+        for marker in ("📅", "⏳", "🛫"):
+            issue = _date_issue(line, marker, required=False)
+            if issue:
+                issues.append(issue)
+        if task[1].lower() == "x":
             completed_issue = _date_issue(line, "✅", required=True)
             if completed_issue:
                 issues.append(completed_issue)
