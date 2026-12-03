@@ -8,9 +8,10 @@ import os
 import re
 import sys
 from dataclasses import dataclass
+from datetime import date
 from pathlib import Path
 
-from change_naming import SCREEN_ID_RE, SYSTEMS, nfc
+from change_naming import ISO_DATE_RE, SCREEN_ID_RE, SYSTEMS, nfc
 from note_rules import FRONTMATTER_RE, _fm_scalar, is_area_body, lines_outside_fences
 
 NOTE_ROOTS = ("10_Areas", "12_Projects", "14_Changes", "_Wiki/topics")
@@ -32,7 +33,9 @@ REF_URL_RE = re.compile(
 BARE_REF_RE = re.compile(r"(?<![\w/#])(PR|issue|이슈)\s*#?\s*(\d+)\b", re.IGNORECASE)
 DOC_RE = re.compile(
     r"(?<![\w/-])([가-힣A-Za-z][가-힣A-Za-z0-9·]*?(?:과|팀|원|실|국|부|단|처|본부|센터|위원회))"
-    r"[ \t]*[-–][ \t]*(\d+)(?![A-Za-z0-9_])(?:[ \t`]*\([ \t]*(?:시행[ \t]+)?(20\d{2})[. /-])?"
+    r"[ \t]*[-–][ \t]*(\d+)(?![A-Za-z0-9_])"
+    r"(?:[ \t`]*\([ \t]*(?:시행[ \t]+)?"
+    r"([0-9]{4})\.[ \t]*([0-9]{1,2})\.[ \t]*([0-9]{1,2})\.?(?=[ \t]*[),]))?"
 )
 SCORE = {
     "screen_id": 64, "issue_pr": 64, "document_number": 64, "person": 16,
@@ -86,19 +89,28 @@ def extract(text: str, path: Path | None = None, domain: str = "") -> Signals:
     } - qualified
 
     doc_years: dict[str, set[str]] = {}
-    doc_date = _fm_scalar(fm, "doc_date") or ""
-    known_year = doc_date[:4] if re.fullmatch(r"20\d{2}-\d\d-\d\d", doc_date) else ""
-    doc_numbers = DOC_RE.findall(visible)
     undated = set()
-    for office, number, year in doc_numbers:
+    for office, number, year, month, day in DOC_RE.findall(visible):
         key = f"{office}-{number}"
-        years = doc_years.setdefault(key, set())
         if year:
-            years.add(year)
+            try:
+                date(int(year), int(month), int(day))
+            except ValueError:
+                continue
+            doc_years.setdefault(key, set()).add(year)
         else:
             undated.add(key)
-    if known_year and len(undated) == 1:
-        doc_years[next(iter(undated))].add(known_year)
+
+    # A dated cross-reference may also be repeated without its date.
+    doc_date = _fm_scalar(fm, "doc_date") or ""
+    primary = undated if len(undated) == 1 else undated - doc_years.keys()
+    if len(primary) == 1 and ISO_DATE_RE.fullmatch(doc_date):
+        try:
+            date.fromisoformat(doc_date)
+        except ValueError:
+            pass
+        else:
+            doc_years.setdefault(next(iter(primary)), set()).add(doc_date[:4])
     return Signals(fields, doc_years, unscoped)
 
 
@@ -108,8 +120,7 @@ def shared_signals(seed: Signals, candidate: Signals) -> dict[str, set[str]]:
         hits["issue_pr"].update(seed.unscoped_refs & candidate.unscoped_refs)
     hits["document_number"] = {
         number for number in seed.document_years.keys() & candidate.document_years.keys()
-        if (not seed.document_years[number] or not candidate.document_years[number]
-            or seed.document_years[number] & candidate.document_years[number])
+        if seed.document_years[number] & candidate.document_years[number]
     }
     return hits
 

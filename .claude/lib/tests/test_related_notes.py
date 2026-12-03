@@ -154,3 +154,22 @@ def test_primary_date_and_dated_reference_with_same_number_both_match(tmp_path):
     note(tmp_path, "12_Projects/예시/올해.md", "테스트팀-9(2026. 5. 12.)", type_="project")
     draft = "---\ndoc_date: 2026-05-12\n---\n문서번호: 테스트팀-9\n전년도: 테스트팀-9(2025. 5. 12.)"
     assert {Path(row["path"]).stem for row in candidates(tmp_path, draft)} == {"전년도", "올해"}
+
+
+def test_document_number_requires_years_with_a_repeated_cross_reference(tmp_path):
+    for stem, text in (
+        ("올해", "테스트팀-10(2026. 5. 12.)"),
+        ("전년도", "테스트팀-10(2025. 5. 12.)"),
+        ("연도없음", "테스트팀-10"),
+        ("근거없음", "테스트팀-10(2026. 검토 중)"),
+    ):
+        note(tmp_path, f"12_Projects/예시/{stem}.md", text, type_="project")
+    draft = (
+        "---\ndoc_date: 2026-05-12\n---\n문서번호: 테스트팀-10\n"
+        "관련: 테스트팀-9(2025. 5. 12.)\n테스트팀-9에 따라 처리"
+    )
+    rows = candidates(tmp_path, draft)
+    assert [Path(row["path"]).stem for row in rows] == ["올해"]
+    assert kinds(rows[0]) == {"document_number": ["테스트팀-10"]}
+    assert candidates(tmp_path, "테스트팀-10") == []
+    assert candidates(tmp_path, draft + "\n테스트처-77") == []
