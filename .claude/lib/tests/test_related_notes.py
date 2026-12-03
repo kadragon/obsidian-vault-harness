@@ -191,3 +191,42 @@ def test_truncated_or_receipt_date_is_not_official_document_year(tmp_path):
     assert candidates(tmp_path, "관련: 테스트팀-9(2025. 5. 12.") == []
     draft = "---\ndoc_date: 2026-05-12\n---\n문서번호: 테스트팀-9(2025. 5. 12. 접수)"
     assert [Path(row["path"]).stem for row in candidates(tmp_path, draft)] == ["2026"]
+
+
+def test_yearless_references_never_match_any_year(tmp_path):
+    for stem, text in (("2025", "테스트팀-10(2025. 5. 12.)"), ("2026", "테스트팀-10(2026. 5. 12.)"),
+                       ("연도없음", "테스트팀-10")):
+        note(tmp_path, f"12_Projects/예시/{stem}.md", text, type_="project")
+    assert candidates(tmp_path, "관련: 테스트팀-10") == []
+
+
+def test_same_number_with_and_without_date_keeps_only_the_stated_year(tmp_path):
+    for year in (2025, 2026):
+        note(tmp_path, f"12_Projects/예시/{year}.md", f"테스트팀-9({year}. 5. 12.)", type_="project")
+    body = "관련: 테스트팀-9(2025. 5. 12.)\n테스트팀-9에 따라 처리"
+    assert [Path(row["path"]).stem for row in candidates(tmp_path, body)] == ["2025"]
+
+
+def test_doc_date_is_not_lent_to_a_repeated_cross_reference_without_ownership(tmp_path):
+    for year in (2025, 2026):
+        note(tmp_path, f"12_Projects/예시/{year}.md", f"테스트팀-9({year}. 5. 12.)", type_="project")
+    body = "관련: 테스트팀-9(2025. 5. 12.)\n테스트팀-9에 따라 처리"
+    draft = f"---\ndoc_date: 2026-05-12\n---\n{body}"
+    assert [Path(row["path"]).stem for row in candidates(tmp_path, draft)] == ["2025"]
+    for label in ("문서번호", "공문번호", "시행번호", "발신번호", "생산번호"):
+        owned = f"---\ndoc_date: 2026-05-12\n---\n{label}: 테스트팀-9\n관련: 테스트팀-9(2025. 5. 12.)"
+        assert {Path(row["path"]).stem for row in candidates(tmp_path, owned)} == {"2025", "2026"}
+    received = "---\ndoc_date: 2026-05-12\n---\n접수번호: 테스트팀-9\n관련: 테스트팀-9(2025. 5. 12.)"
+    assert [Path(row["path"]).stem for row in candidates(tmp_path, received)] == ["2025"]
+
+
+def test_nested_parenthetical_dates_establish_no_issue_year(tmp_path):
+    for year in (2025, 2026):
+        note(tmp_path, f"12_Projects/예시/{year}.md", f"테스트팀-9({year}. 5. 12.)", type_="project")
+    for reference in ("테스트팀-9(2025. 5. 12.(월))", "테스트팀-9(2025. 5. 12.(월) 접수)",
+                      "테스트팀-9(시행 2025. 5. 12.(월), 전자)"):
+        assert candidates(tmp_path, f"관련: {reference}") == []
+        draft = f"---\ndoc_date: 2026-05-12\n---\n관련: {reference}"
+        assert candidates(tmp_path, draft) == []
+        owned = f"---\ndoc_date: 2026-05-12\n---\n문서번호: {reference}"
+        assert [Path(row["path"]).stem for row in candidates(tmp_path, owned)] == ["2026"]
