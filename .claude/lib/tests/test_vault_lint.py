@@ -187,6 +187,10 @@ class BaselineTests(unittest.TestCase):
         note = self.root / unicodedata.normalize("NFD", relative)
         note.parent.mkdir(parents=True)
         note.write_text("#업무/unknown\n- [ ] 작업\n", encoding="utf-8")
+
+        r = self.run_cli(check="folder")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual([f["path"] for f in json.loads(r.stdout)["findings"]], [relative])
         (note.parent / "attachment.pdf").touch()
 
         r = self.run_cli("--check", "due-date", "--check", "folder", check="tag")
@@ -194,6 +198,22 @@ class BaselineTests(unittest.TestCase):
         report = json.loads(r.stdout)
         self.assertEqual(report["counts"], {"tag": 1, "due-date": 1})
         self.assertEqual({f["path"] for f in report["findings"]}, {relative})
+
+    def test_distinct_files_with_same_nfc_name_are_both_checked(self):
+        name = "메모.md"
+        nfc = self.root / name
+        nfd = self.root / unicodedata.normalize("NFD", name)
+        nfc.write_text("- [ ] 첫 번째 할 일\n", encoding="utf-8")
+        if nfd.exists():
+            self.skipTest("filesystem treats the normalized names as aliases")
+        nfd.write_text("- [ ] 두 번째 할 일\n", encoding="utf-8")
+
+        r = self.run_cli(check="due-date")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        findings = json.loads(r.stdout)["findings"]
+        self.assertEqual([f["path"] for f in findings], [name, name])
+        self.assertTrue(any("첫 번째 할 일" in f["detail"] for f in findings))
+        self.assertTrue(any("두 번째 할 일" in f["detail"] for f in findings))
 
     def test_rules_digest_and_counts_mismatch_rejected(self):
         report = self.snapshot()

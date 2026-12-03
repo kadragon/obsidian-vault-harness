@@ -85,7 +85,7 @@ def collect(root):
     (실측 2026-08-25: 284건 중 다수). 제외는 "무엇을 검사하는가"에만 적용한다.
     첨부까지 담는 이유는 첨부 링크를 deadlink로 오판하지 않기 위함.
     """
-    lint_notes, all_notes, assets = [], {}, []
+    lint_notes, all_notes, assets = [], [], []
     for r, dirs, files in os.walk(root):
         rel = normalize_path(os.path.relpath(r, root))
         rel = "" if rel == "." else rel + "/"
@@ -101,9 +101,10 @@ def collect(root):
             if not path.is_markdown:
                 assets.append(path.text)
                 continue
-            all_notes[path.text] = pathlib.Path(r) / x
+            note = (path.text, pathlib.Path(r) / x)
+            all_notes.append(note)
             if not path.matches(GLOBAL_SKIP):
-                lint_notes.append(path.text)
+                lint_notes.append(note)
     return lint_notes, all_notes, assets
 
 
@@ -113,39 +114,41 @@ def link_target(raw):
     return normalize_path(t) or None
 
 
-def build(paths, all_notes):
+def build(notes):
     text = {}
-    for p in paths:
+    for _, source in notes:
         try:
-            text[p] = all_notes[p].read_text(encoding="utf-8")
+            text[source] = source.read_text(encoding="utf-8")
         except Exception:
-            text[p] = ""
+            text[source] = ""
     return text
 
 
 def run(root, checks):
     root = pathlib.Path(root)
-    note_paths, all_notes, asset_paths = collect(root)
-    text = build(note_paths, all_notes)
+    lint_notes, all_notes, asset_paths = collect(root)
+    note_paths = [path for path, _ in lint_notes]
+    all_paths = [path for path, _ in all_notes]
+    text = build(lint_notes)
 
     by_stem = defaultdict(list)          # 노트 이름 → 경로들 (Obsidian 최단경로 해석)
-    for p in all_notes:
+    for p in all_paths:
         by_stem[pathlib.PurePosixPath(p).stem].append(p)
     asset_stem = defaultdict(list)
     for p in asset_paths:
         asset_stem[pathlib.PurePosixPath(p).stem].append(p)
         asset_stem[pathlib.PurePosixPath(p).name].append(p)
-    note_set = set(all_notes)
+    note_set = set(all_paths)
     lint_set = set(note_paths)
 
     findings = []
     inbound = Counter({p: 0 for p in note_paths})
     outbound = defaultdict(set)          # 노트 → 해석된 링크 대상 경로들
 
-    for p in note_paths:
+    for p, source in lint_notes:
         # 펜스는 **줄 수를 보존한 채** 지운다 — 통째로 지우면 이후 findings의 줄 번호가
         # 원본과 어긋난다 (실측 2026-08-25: 졸업-운영-MOC 보고 줄이 실제 링크 줄과 불일치).
-        body = FENCE_RE.sub(lambda m: "\n" * m.group(0).count("\n"), text[p])
+        body = FENCE_RE.sub(lambda m: "\n" * m.group(0).count("\n"), text[source])
         lines = body.splitlines()
         for ln, line in enumerate(lines, 1):
             line_nc = INLINE_RE.sub("", line)
@@ -200,21 +203,21 @@ def run(root, checks):
         # `## 관련 문서`에 `- 운영 MOC: [[{도메인}-운영-MOC]]`를 남긴다. MOC가 없으면
         # 추가하지 않는다(깨진 링크 금지) — 그래서 MOC 부재 도메인은 위반이 아니다.
         moc_by_domain = defaultdict(list)
-        for q in all_notes:
+        for q in all_paths:
             # **운영 MOC만** 대상이다. `홈페이지-MOC`·`기타-MOC` 같은 정적 topic MOC는
             # 다른 계약(Topic MOC)이라 업무노트 역링크를 요구하지 않는다.
             if not q.startswith(MOC_DIR) or not q.endswith("-운영-MOC.md"):
                 continue
             stem = pathlib.PurePosixPath(q).stem
             moc_by_domain[stem.replace("-운영-MOC", "")].append(q)
-        for p in note_paths:
+        for p, source in lint_notes:
             if not (p.startswith("10_Areas/") or p.startswith("14_Changes/")):
                 continue
-            fm = re.match(r'^---\s*\n(.*?)\n---', text[p], re.DOTALL)
+            fm = re.match(r'^---\s*\n(.*?)\n---', text[source], re.DOTALL)
             if not fm or not re.search(r'^type:\s*\S', fm.group(1), re.MULTILINE):
                 continue                  # frontmatter 없는 건 template 검사 소관
             # 도메인: `#업무/` 첫 세그먼트가 1순위, 없으면 `10_Areas/{도메인}/` 폴더명
-            tag = TAG_RE.search(text[p])
+            tag = TAG_RE.search(text[source])
             dom = tag.group(1) if tag else (p.split("/")[1] if p.startswith("10_Areas/") else None)
             targets = moc_by_domain.get(dom or "", [])
             if not targets:
@@ -227,24 +230,24 @@ def run(root, checks):
     if "template" in checks:
         # 훅과 같은 규칙, 넓은 범위. `_Wiki/`·`_Sources/`는 note_rules의 NOTE_FOLDERS가
         # 아니므로 embed·빈 wikilink만 걸린다 — 문서 규격 검사는 contracts.md 기반으로 별도.
-        for p in note_paths:
-            for v in note_rules.check(p, text[p], skip=LINT_NOTE_SKIP):
+        for p, source in lint_notes:
+            for v in note_rules.check(p, text[source], skip=LINT_NOTE_SKIP):
                 findings.append(dict(check="template", path=p, line=0, detail=v))
 
     if "tag" in checks:
         validate = partial(validate_tag.validate, allowed_areas=validate_tag.discover_allowed_areas(root))
-        for p in note_paths:
-            for detail in tag_rules.check(VaultPath(p), text[p], validate, skip=LINT_NOTE_SKIP):
+        for p, source in lint_notes:
+            for detail in tag_rules.check(VaultPath(p), text[source], validate, skip=LINT_NOTE_SKIP):
                 findings.append(dict(check="tag", path=p, line=0, detail=detail.strip()))
 
     if "due-date" in checks:
-        for p in note_paths:
-            for line, detail in due_date_rules.check(VaultPath(p), text[p], skip=LINT_NOTE_SKIP):
+        for p, source in lint_notes:
+            for line, detail in due_date_rules.check(VaultPath(p), text[source], skip=LINT_NOTE_SKIP):
                 findings.append(dict(check="due-date", path=p, line=line, detail=detail.strip()))
 
     folder_only_notes = 0
     if "folder" in checks:
-        for p, native_path in all_notes.items():
+        for p, native_path in all_notes:
             path = VaultPath(p)
             if path.matches(LINT_PATH_SKIP) or path.matches_hook_exclusions(HOOK_SKIP):
                 continue
