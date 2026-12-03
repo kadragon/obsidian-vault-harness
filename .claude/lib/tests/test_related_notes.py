@@ -264,3 +264,20 @@ def test_labeled_dated_own_number_keeps_doc_date_off_other_numbers(tmp_path):
     note(tmp_path, "12_Projects/예시/2026.md", "테스트팀-9(2026. 5. 12.)", type_="project")
     draft = "---\ndoc_date: 2026-05-12\n---\n문서번호: 테스트팀-10(2026. 5. 12.)\n관련: 테스트팀-9"
     assert candidates(tmp_path, draft) == []
+
+
+def test_same_year_dated_number_keeps_doc_date_off_bare_reference(tmp_path):
+    own = "12_Projects/예시/원문.md"
+    note(tmp_path, own, "테스트팀-9(2026. 5. 11.)", type_="project")
+    note(tmp_path, "12_Projects/예시/다른공문.md", "테스트처-42(2026. 5. 12.)", type_="project")
+    draft = "---\ndoc_date: 2026-05-12\n---\n테스트팀-9(2026. 5. 11.)\n관련: 테스트처-42"
+    assert [row["path"] for row in candidates(tmp_path, draft)] == [own]
+
+
+def test_same_year_dated_reference_preserves_labeled_document_year(tmp_path):
+    own = "12_Projects/예시/원문.md"
+    reference = "12_Projects/예시/관련.md"
+    note(tmp_path, own, "테스트팀-9(2026. 5. 12.)", type_="project")
+    note(tmp_path, reference, "테스트처-42(2026. 5. 11.)", type_="project")
+    draft = "---\ndoc_date: 2026-05-12\n---\n문서번호: 테스트팀-9\n관련: 테스트처-42(2026. 5. 11.)"
+    assert {row["path"] for row in candidates(tmp_path, draft)} == {own, reference}
