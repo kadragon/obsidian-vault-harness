@@ -38,10 +38,15 @@ DOC_RE = re.compile(
     r"([0-9]{4})\.[ \t]*([0-9]{1,2})\.[ \t]*([0-9]{1,2})\.?"
     r"(?=[ \t]*(?:시행[ \t]*)?(?:\)|,[^()\r\n]*\))))?"
 )
-# A label naming the note's own number; 접수번호 is the receiving office's number, not the issuer's.
-OWNER_LABEL_RE = re.compile(r"(?:문서번호|공문번호|시행번호|발신번호|생산번호)[ \t*]*[:：]?[ \t*]*$")
-# A parenthetical year the strict date form above did not accept (nested or qualified dates).
-UNPARSED_DATE_RE = re.compile(r"[ \t`]*\([^)\n]*?(?:19|20)[0-9]{2}")
+# A label that opens its line or table cell and names the note's own number. 접수번호 is the
+# receiving office's number, and a prefix such as 관련 makes the label a cross-reference.
+OWNER_LABEL_RE = re.compile(
+    r"[ \t>*+|-]*(?:[0-9]+[.)][ \t]*)?\**(?:문서번호|공문번호|시행번호|발신번호|생산번호)[ \t*|`]*[:：]?[ \t*|`]*"
+)
+# A parenthetical date the strict form above did not accept (nested, qualified or other forms).
+UNPARSED_DATE_RE = re.compile(
+    r"[ \t`]*\([^)\n]*?(?<![0-9])(?:19|20)[0-9]{2}[ \t]*[.\-/년][ \t]*[0-9]{1,2}[ \t]*[.\-/월]"
+)
 SCORE = {
     "screen_id": 64, "issue_pr": 64, "document_number": 64, "person": 16,
     "domain_moc": 8, "department": 4, "system": 1,
@@ -95,18 +100,25 @@ def extract(text: str, path: Path | None = None, domain: str = "") -> Signals:
 
     doc_years: dict[str, set[str]] = {}
     bare, unparsed, owned = set(), set(), set()
+    own_dated = False
     for match in DOC_RE.finditer(visible):
         office, number, year, month, day = match.groups()
         key = f"{office}-{number}"
+        labeled = OWNER_LABEL_RE.fullmatch(visible, visible.rfind("\n", 0, match.start()) + 1, match.start())
         if year:
             try:
                 date(int(year), int(month), int(day))
             except ValueError:
+                unparsed.add(key)
+            else:
+                doc_years.setdefault(key, set()).add(year)
+                own_dated |= bool(labeled)
                 continue
-            doc_years.setdefault(key, set()).add(year)
-            continue
-        (unparsed if UNPARSED_DATE_RE.match(visible, match.end()) else bare).add(key)
-        if OWNER_LABEL_RE.search(visible, visible.rfind("\n", 0, match.start()) + 1, match.start()):
+        elif UNPARSED_DATE_RE.match(visible, match.end()):
+            unparsed.add(key)
+        else:
+            bare.add(key)
+        if labeled:
             owned.add(key)
 
     # doc_date dates the note's own number. A number that also carries a date here, even one the
@@ -114,6 +126,8 @@ def extract(text: str, path: Path | None = None, domain: str = "") -> Signals:
     doc_date = _fm_scalar(fm, "doc_date") or ""
     contested = doc_years.keys() | unparsed
     primary = (bare - contested) | (owned & contested)
+    if own_dated or unparsed - owned - doc_years.keys():
+        primary = set()  # the own number is dated already, or an unreadable date may mark it
     if len(primary) == 1 and ISO_DATE_RE.fullmatch(doc_date):
         try:
             date.fromisoformat(doc_date)

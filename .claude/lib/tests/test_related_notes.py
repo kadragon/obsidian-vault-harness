@@ -230,3 +230,37 @@ def test_nested_parenthetical_dates_establish_no_issue_year(tmp_path):
         assert candidates(tmp_path, draft) == []
         owned = f"---\ndoc_date: 2026-05-12\n---\n문서번호: {reference}"
         assert [Path(row["path"]).stem for row in candidates(tmp_path, owned)] == ["2026"]
+
+
+def test_ownership_label_must_open_its_line_or_cell(tmp_path):
+    for year in (2025, 2026):
+        note(tmp_path, f"12_Projects/예시/{year}.md", f"테스트팀-9({year}. 5. 12.)", type_="project")
+    dated = "\n관련: 테스트팀-9(2025. 5. 12.)"
+    for line in ("| 문서번호 | 테스트팀-9 |", "- **문서번호**: `테스트팀-9`", "> 1. 시행번호 테스트팀-9"):
+        draft = f"---\ndoc_date: 2026-05-12\n---\n{line}{dated}"
+        assert {Path(row["path"]).stem for row in candidates(tmp_path, draft)} == {"2025", "2026"}
+    draft = f"---\ndoc_date: 2026-05-12\n---\n관련 공문번호: 테스트팀-9{dated}"
+    assert [Path(row["path"]).stem for row in candidates(tmp_path, draft)] == ["2025"]
+
+
+def test_parenthetical_years_that_are_not_dates_keep_the_doc_date_year(tmp_path):
+    note(tmp_path, "12_Projects/예시/2026.md", "테스트팀-9(2026. 5. 12.)", type_="project")
+    for tail in ("(2026학년도 성적 안내)", "(2026년 1학기)", "(학번 20231234)", "(총 2025건)"):
+        draft = f"---\ndoc_date: 2026-05-12\n---\n테스트팀-9 {tail}"
+        assert [Path(row["path"]).stem for row in candidates(tmp_path, draft)] == ["2026"]
+
+
+def test_unreadable_date_on_another_number_blocks_the_doc_date_guess(tmp_path):
+    note(tmp_path, "12_Projects/예시/관련.md", "테스트처-42(2026. 5. 12.)", type_="project")
+    note(tmp_path, "12_Projects/예시/전년도.md", "테스트팀-9(2025. 5. 12.)", type_="project")
+    for own in ("테스트팀-9(2026-05-12)", "테스트팀-9(2026. 5. 12. 전결)"):
+        draft = f"---\ndoc_date: 2026-05-12\n---\n{own}\n관련: 테스트처-42"
+        assert candidates(tmp_path, draft) == []
+    draft = "---\ndoc_date: 2026-05-12\n---\n테스트팀-9(2025. 13. 45.)\n테스트팀-9에 따라"
+    assert candidates(tmp_path, draft) == []
+
+
+def test_labeled_dated_own_number_keeps_doc_date_off_other_numbers(tmp_path):
+    note(tmp_path, "12_Projects/예시/2026.md", "테스트팀-9(2026. 5. 12.)", type_="project")
+    draft = "---\ndoc_date: 2026-05-12\n---\n문서번호: 테스트팀-10(2026. 5. 12.)\n관련: 테스트팀-9"
+    assert candidates(tmp_path, draft) == []
