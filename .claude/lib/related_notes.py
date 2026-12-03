@@ -15,11 +15,12 @@ from note_rules import FRONTMATTER_RE, _fm_scalar, is_area_body, lines_outside_f
 
 NOTE_ROOTS = ("10_Areas", "12_Projects", "14_Changes", "_Wiki/topics")
 MOC_SUFFIX = "-운영-MOC"
-TAG_RE = re.compile(r"(?<![\w/#])#(업무|부서)/([\w-]+(?:/[\w-]+)*)(?![/{])")
+MOC_SCORE = 12
+TAG_RE = re.compile(r"(?<![\w/#])#(업무|부서)/([\w-]+(?:/[\w-]+)*)(?![\w/{-])")
 WIKI_RE = re.compile(r"\[\[([^\]\n#|]+)(?:[#|][^\]\n]*)?\]\]")
 SCREEN_RE = re.compile(rf"(?<!\w){SCREEN_ID_RE.pattern}(?!\w)", re.IGNORECASE)
 SYSTEM_RE = re.compile(
-    r"(?<![\w/.-])(" + "|".join(map(re.escape, SYSTEMS)) + r")(?![\w/.-])",
+    r"(?<![\w/.-])(" + "|".join(map(re.escape, SYSTEMS)) + r")(?![A-Za-z0-9_/.-])",
     re.IGNORECASE,
 )
 REF_URL_RE = re.compile(
@@ -28,7 +29,7 @@ REF_URL_RE = re.compile(
 )
 BARE_REF_RE = re.compile(r"(?<![\w/#])(PR|issue|이슈)\s*#?\s*(\d+)\b", re.IGNORECASE)
 DOC_RE = re.compile(
-    r"(?<![\w/-])([가-힣A-Za-z][가-힣A-Za-z0-9·]*?(?:과|팀|원|실|국|부|단|센터|위원회))"
+    r"(?<![\w/-])([가-힣A-Za-z][가-힣A-Za-z0-9·]*?(?:과|팀|원|실|국|부|단|처|본부|센터|위원회))"
     r"[ \t]*[-–][ \t]*(\d+)\b(?:[ \t`]*\([ \t]*(?:시행[ \t]+)?(20\d{2})[. /-])?"
 )
 SCORE = {
@@ -67,9 +68,8 @@ def extract(text: str, path: Path | None = None, domain: str = "") -> Signals:
         fields["domain_moc"].add(nfc(path.parts[1]))
 
     system = _fm_scalar(fm, "system")
-    # Older work notes often have only the system name in the title or first callout.
-    intro = re.split(r"^##\s", visible, maxsplit=1, flags=re.MULTILINE)[0]
-    fields["system"] = {value.casefold() for value in SYSTEM_RE.findall(system or intro)
+    legacy_system_source = re.split(r"^##\s", visible, maxsplit=1, flags=re.MULTILINE)[0]
+    fields["system"] = {value.casefold() for value in SYSTEM_RE.findall(system or legacy_system_source)
                         if value != "공통" or system}
     screen = _fm_scalar(fm, "screen_id")
     fields["screen_id"] = {value.lower() for value in SCREEN_RE.findall(screen or visible)}
@@ -97,8 +97,6 @@ def extract(text: str, path: Path | None = None, domain: str = "") -> Signals:
 
 def shared_signals(seed: Signals, candidate: Signals) -> dict[str, set[str]]:
     hits = {key: seed.fields[key] & candidate.fields[key] for key in SCORE}
-    # A bare number has no repository namespace. Require the same system and domain,
-    # and keep it separate from qualified references to avoid cross-repo matches.
     if hits["system"] and hits["domain_moc"]:
         hits["issue_pr"].update(seed.unscoped_refs & candidate.unscoped_refs)
     hits["document_number"] = {
@@ -123,7 +121,6 @@ def markdown_paths(vault: Path):
 
 
 def note_date(fm: str, path: Path) -> int:
-    """A date in metadata or the filename breaks otherwise equal scores."""
     for value in (_fm_scalar(fm, "date"), _fm_scalar(fm, "date created"),
                   _fm_scalar(fm, "doc_date"), path.stem.lstrip("_")):
         match = re.match(r"(20\d{2})-?(\d{2})(?:-(\d{2}))?", value or "")
@@ -135,12 +132,13 @@ def note_date(fm: str, path: Path) -> int:
 def rank_candidates(vault: Path, text: str, source: Path | None, domain: str, limit: int):
     relative = source.relative_to(vault) if source and source.is_relative_to(vault) else None
     seed = extract(text, relative, domain)
+    seed_path = nfc(relative.as_posix()) if relative else None
     rows = []
     for path in markdown_paths(vault):
-        if path == source:
-            continue
         rel = path.relative_to(vault)
         display = nfc(rel.as_posix())
+        if display == seed_path:
+            continue
         if any(c in display for c in "#^|[]"):
             continue
         is_moc = rel.parts[0] == "_Wiki"
@@ -165,9 +163,7 @@ def rank_candidates(vault: Path, text: str, source: Path | None, domain: str, li
             when = note_date(framing[1], rel)
         reasons = [{"kind": key, "values": sorted(values)} for key, values in hits.items() if values]
         if reasons:
-            # Vault-relative targets resolve even when a basename is repeated elsewhere.
-            # An actual MOC is more useful than a peer that only shares its domain.
-            score = 12 if is_moc else sum(SCORE[item["kind"]] for item in reasons)
+            score = MOC_SCORE if is_moc else sum(SCORE[item["kind"]] for item in reasons)
             rows.append(((-score, -when, display), {
                 "path": display, "link": f"[[{display[:-3]}]]", "score": score, "reasons": reasons,
             }))
@@ -189,11 +185,12 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("--vault must be an existing directory")
     source = None if args.note == "-" else Path(args.note).resolve()
     try:
-        text = sys.stdin.read() if source is None else source.read_text(encoding="utf-8")
+        text = sys.stdin.buffer.read().decode("utf-8-sig") if source is None else source.read_text(encoding="utf-8")
     except (OSError, UnicodeError) as exc:
         parser.error(str(exc))
     candidates = rank_candidates(vault, text, source, args.domain, args.limit)
-    print(json.dumps({"candidates": candidates}, ensure_ascii=False))
+    output = json.dumps({"candidates": candidates}, ensure_ascii=False)
+    sys.stdout.buffer.write((output + "\n").encode("utf-8"))
     return 0
 
 

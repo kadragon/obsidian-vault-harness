@@ -61,7 +61,7 @@
 표준 입력으로 넘긴다. JSON의 `reasons`와 실제 본문을 확인해 직접 관련 있는 링크만 고른다.
 
 ```bash
-python3 .claude/lib/related_notes.py - --vault . --domain "<도메인>" < "<초안 파일>"
+python3 .claude/lib/related_notes.py - --vault . --domain "<도메인>" < "<검색 대상 폴더 밖 초안 파일>"
 ```
 
 **4-B. MOC** — `_Wiki/topics/{도메인}-운영-MOC.md`가 있으면 `## 관련`에 연결한다.
@@ -121,7 +121,7 @@ python3 .claude/skills/inbox-process/scripts/new_work_path.py \
 |------|------|
 | frontmatter | `type: work`, `status: open`. 공문이면 `doc_date: YYYY-MM-DD`(시행일), 접수일이 다를 때만 `recv_date`. `date created/modified`·`tags`·`systems`·`people`·`area`는 넣지 않는다 |
 | `#` 제목 | `{업무 제목}` — 날짜 프리픽스 없음 (날짜는 `doc_date`) |
-| 요약 콜아웃 | 핵심 한 문장 |
+| `한 줄 요약` 콜아웃 | 핵심 한 문장 |
 | `## 관련` | 후보 `#업무/`·`#부서/{부서명}/{직급}_{이름}` 태그, 4-A에서 고른 링크와 4-B 운영 MOC |
 | `## 현황` | 불릿 최대 세 개, 한 줄에 사실 하나 |
 | `## 관련 문서` | 확인한 관련 노트와 원본 첨부의 `[[파일명]]`. 첨부는 복사 결과의 실제 파일명으로 연결한다. 링크가 없으면 섹션을 생략한다 |

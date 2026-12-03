@@ -91,3 +91,35 @@ def test_equal_scores_prefer_recent_notes_then_path(tmp_path):
     note(tmp_path, "10_Areas/학사/202612_나.md", "#업무/학사")
     rows = candidates(tmp_path, "#업무/학사")
     assert [Path(row["path"]).stem for row in rows] == ["202612_가", "202612_나", "202611_이전"]
+
+
+
+def test_document_number_alone_matches_office_ending_in_cheo(tmp_path):
+    reference = "테스트처-1234(2026. 3. 12.)"
+    note(tmp_path, "10_Areas/가/원문.md", reference)
+    rows = candidates(tmp_path, f"문서번호: {reference}")
+    assert len(rows) == 1
+    assert kinds(rows[0]) == {"document_number": ["테스트처-1234"]}
+
+
+def test_system_name_followed_by_korean_particle_preserves_local_issue_match(tmp_path):
+    note(tmp_path, "10_Areas/학사/기존.md", "# PATIS에서 수정\nPR #9")
+    rows = candidates(tmp_path, "# PATIS의 변경\n#업무/학사\nPR #9")
+    assert kinds(rows[0])["issue_pr"] == ["pr#9"]
+
+
+def test_canonically_equivalent_source_path_is_excluded(tmp_path, monkeypatch):
+    sys.path.insert(0, str(SCRIPT.parent))
+    import related_notes
+
+    nfd = unicodedata.normalize("NFD", "10_Areas/학사/기존.md")
+    saved = note(tmp_path, nfd, "#업무/학사")
+    source = tmp_path / "10_Areas/학사/기존.md"
+    monkeypatch.setattr(related_notes, "markdown_paths", lambda _: [saved])
+    assert related_notes.rank_candidates(tmp_path, "#업무/학사", source, "", 10) == []
+
+
+def test_incomplete_or_placeholder_tags_provide_no_matching_signal(tmp_path):
+    note(tmp_path, "12_Projects/예시/기존.md", "#업무/학\n#부서/시험", type_="project")
+    draft = "#업무/학사/{하위영역}\n#업무/학사/\n#부서/시험실/{직급}_{이름}"
+    assert candidates(tmp_path, draft) == []

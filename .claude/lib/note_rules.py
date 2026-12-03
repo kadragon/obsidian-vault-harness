@@ -28,11 +28,11 @@ FENCE_RE = re.compile(r"^\s*(?:>\s*)*(`{3,}|~{3,})(.*)$")
 TRACKER_URL = r"https?://[^\s<>()[\]]+/(?:issues|pulls?|merge_requests)/\d+(?![\w/])"
 TRACKER_LINK_RE = re.compile(rf"\[[^\]\n]+\]\({TRACKER_URL}[^)\s]*\)|<?{TRACKER_URL}[^\s>]*>?")
 DELIVERY_METADATA_RE = re.compile(
-    r"(?<![\w/])(?:refs/heads/|(?:feat|fix|hotfix|chore|refactor|docs|test|harness|"
-    r"feature|bugfix|release|incident|improvement|build|ci|perf|style|debt|task)/)[\w.-]+"
+    r"(?<![\w/])(?:refs/heads/|(?:feat|fix|hotfix|chore|refactor|harness|"
+    r"feature|bugfix|release|incident|improvement|debt|task)/)[\w.-]+"
     r"|(?:커밋(?:\s*(?:해시|SHA))?|commit|SHA)[ :`*]+[0-9a-f]{7,40}\b"
     r"|\b(?=[0-9a-f]{7,40}\b)(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]+\b"
-    r"|(?:브랜치|\bbranch\b)[*\s]*:"
+    r"|(?:브랜치|\bbranch\b)[*\s]*[:`]"
     r"|\bCI(?:가|는)?[ :*]*(?:통과|성공|실패|pass(?:ed)?|success|fail(?:ed)?|\d)"
     r"|(?:리뷰(?:어)?|review(?:er)?|Claude|Codex|Antigravity)"
     r"(?:\s+(?:지적|승인|통과|확인|리뷰|검토|findings?))*[ :*(]*\d+\s*(?:건|명|회|종|/|findings?\b)",
@@ -139,8 +139,8 @@ def lines_outside_fences(text):
 
 
 def _more_than_one_sentence(text):
-    # Ignore punctuation inside Markdown links, URLs, code spans and wiki targets.
     text = re.sub(r"`[^`]+`|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|https?://\S+", "항목", text)
+    text = re.sub(r"(?<!\w)(?:19|20)\d{2}\.[ \t]*\d{1,2}\.[ \t]*\d{1,2}(?!\d)\.?", "날짜", text)
     return bool(re.search(r'[.!?。！？]+[)\]"”’*]*\s+[^\s.!?。！？]', text))
 
 
@@ -161,7 +161,9 @@ def _concise_sections(body):
                 continue
             in_summary = False
         head = HEADING_RE.match(line)
-        if head and len(head[1]) <= 2:
+        if head:
+            if len(head[1]) > 2:
+                continue
             title = head[2].strip()
             section = {
                 "현황": "현황", "수정 사유": "수정 사유", "처리 결과": "outcome",
@@ -169,6 +171,8 @@ def _concise_sections(body):
             if section == "outcome":
                 sections["outcome_titles"].append(title)
             continue
+        if re.fullmatch(r"(?:-{3,}|\*{3,}|_{3,})", line.strip()):
+            section = None
         if not section:
             continue
         value = re.sub(r"^\s*> ?", "", line).strip()
@@ -180,7 +184,7 @@ def _concise_sections(body):
     return sections
 
 
-def brevity_problems(body):
+def brevity_problems(body, *, require_outcome=False):
     """Check the mechanical parts of the opt-in writing contract."""
     sections = _concise_sections(body)
     summary = sections["summary"]
@@ -199,7 +203,7 @@ def brevity_problems(body):
         if prose:
             outcomes.append(prose)
     if (len(outcomes) > 1 or any(_more_than_one_sentence(line) for line in outcomes)
-            or (sections["outcome"] and not outcomes)):
+            or (not outcomes and (require_outcome or sections["outcome"]))):
         problems.append("간결성: 처리 결과는 결과 한 줄과 관련 PR·이슈 링크로 작성")
     if any(DELIVERY_METADATA_RE.search(TRACKER_LINK_RE.sub("", line))
            for line in outcomes + sections["outcome_titles"]):
@@ -377,13 +381,14 @@ def check(file_path, text, skip=HOOK_SKIP):
                 "#업무/ 구체 태그 없음 — `## 관련`에 `#업무/{영역}/{하위영역}/{메뉴명}` 형태로, "
                 "중괄호를 실제 값으로 채워 작성 (docs/eval-criteria.md 기준 2: 태그 전무는 1점)")
 
-    # Check 7: apply only to notes opted in by the three pilot writers/templates.
     if note_type in ("work", "change") and not is_simui_form and CONCISE_MARKER in text:
         framing = FRONTMATTER_RE.match(text.replace("\r\n", "\n"))
         if framing and is_concise_note(fp_norm, note_type, _fm_scalar(framing[1], "change_type")):
             body = framing.string[framing.end():].lstrip()
             if body.split("\n", 1)[0] == CONCISE_MARKER:
-                violations.extend(brevity_problems(body))
+                violations.extend(brevity_problems(
+                    body, require_outcome=_fm_scalar(framing[1], "status") == "closed",
+                ))
 
     return violations
 

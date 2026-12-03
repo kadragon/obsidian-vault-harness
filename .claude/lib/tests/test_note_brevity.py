@@ -63,3 +63,27 @@ def test_brevity_is_scoped_to_marked_writers():
     assert warnings(CHANGE, bad, frontmatter)
     assert warnings(CHANGE.replace("improvement", "incident"), bad,
                     frontmatter.replace("improvement", "incident"))
+
+
+
+def test_document_dates_do_not_count_as_sentence_boundaries():
+    body = BASE.replace("파일 선택을 취소할 수 있습니다.",
+                        "테스트처-1234(2026. 3. 12.)에 따라 자료를 제출합니다.")
+    assert warnings(WORK, body) == []
+
+
+def test_empty_result_warns_only_when_closed():
+    body = BASE.split("## ✅ 처리 결과")[0] + "## 처리 결과\n> -\n"
+    assert warnings(WORK, body) == []
+    assert any("처리 결과" in msg for msg in warnings(WORK, body, "type: work\nstatus: closed"))
+
+
+def test_outcome_may_describe_ci_or_documentation_changes():
+    assert warnings(WORK, BASE.replace("취소 시 기존 자료를 유지하도록 반영했습니다.",
+                                      "CI/CD 설정과 docs/conventions.md를 반영했습니다.")) == []
+
+
+def test_subheadings_and_footer_do_not_count_as_content_lines():
+    body = BASE.replace("> - 파일 선택을 취소할 수 있습니다.",
+                        "### 세부\n> - 파일 선택을 취소할 수 있습니다.")
+    assert warnings(WORK, body + "\n---\n\n별도 메모\n") == []

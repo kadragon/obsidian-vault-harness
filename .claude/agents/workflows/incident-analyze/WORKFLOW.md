@@ -83,7 +83,7 @@ python3 .claude/agents/workflows/incident-analyze/scripts/new_incident_path.py \
 공문번호를 담은 초안에서 후보를 찾는다.
 
 ```bash
-python3 .claude/lib/related_notes.py - --vault . --domain "<도메인>" < "<초안 파일>"
+python3 .claude/lib/related_notes.py - --vault . --domain "<도메인>" < "<검색 대상 폴더 밖 초안 파일>"
 ```
 
 후보의 `reasons`와 본문을 확인하고 직접 관련 있는 노트만
@@ -93,7 +93,7 @@ python3 .claude/lib/related_notes.py - --vault . --domain "<도메인>" < "<초�
 | 섹션 | 채우는 내용 |
 |------|-----------|
 | frontmatter | `type: change`, `change_type: incident`, `status: open`, `system`·`screen_id`(있을 때만)·`date`(발생일) — 스크립트에 넘긴 값과 같게 (`note_rules.py` Check 6이 파일명과 대조). (`date created`/`date modified`는 Linter가 자동 관리 -- 직접 넣지 않음). 공문으로 접수된 장애면 `doc_date: YYYY-MM-DD`(공문 시행일), 접수일이 다를 때만 `recv_date` 추가 -- `99_Template/_메타데이터 규칙.md` |
-| 요약 콜아웃 | 핵심 한 문장 |
+| `인시던트 요약` 콜아웃 | 핵심 한 문장 |
 | `#` 제목 | 파일명과 같게 (`{YYYY-MM-DD} {system} {screen_id} {요약}`) |
 | `## 관련` | 태그는 **직접 작성** (`validate_tag.py --json`으로 검증. tag-validator 위임 금지 — 서브에이전트는 서브에이전트를 호출할 수 없다). 형식: `#부서/{부서명}/{직급}_{이름}` + `#업무/{영역}/{하위영역}/{메뉴명}` |
 | `## 발생 정보` | 발생 일시 (`YYYY-MM-DD HH:mm`) + 기타 맥락 |

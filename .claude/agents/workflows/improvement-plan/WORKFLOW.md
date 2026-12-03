@@ -53,7 +53,7 @@ python3 .claude/agents/workflows/improvement-plan/scripts/new_improvement_path.p
 공문번호를 담은 초안에서 후보를 찾는다.
 
 ```bash
-python3 .claude/lib/related_notes.py - --vault . --domain "<도메인>" < "<초안 파일>"
+python3 .claude/lib/related_notes.py - --vault . --domain "<도메인>" < "<검색 대상 폴더 밖 초안 파일>"
 ```
 
 후보의 `reasons`와 본문을 확인하고 직접 관련 있는 노트만
@@ -63,7 +63,7 @@ python3 .claude/lib/related_notes.py - --vault . --domain "<도메인>" < "<초�
 | 섹션 | 채우는 내용 |
 |------|-----------|
 | frontmatter | `type: change`, `change_type: improvement`, `status: open`, `system`·`screen_id`(있을 때만)·`date`(완료일) — 스크립트에 넘긴 값과 같게 (`note_rules.py` Check 6이 파일명과 대조). (`date created`/`date modified`는 Linter가 자동 관리 -- 직접 넣지 않음). 공문에서 비롯된 개선이면 `doc_date: YYYY-MM-DD`(공문 시행일), 접수일이 다를 때만 `recv_date` 추가 -- `99_Template/_메타데이터 규칙.md` |
-| 요약 콜아웃 | 핵심 한 문장 |
+| `개선 요약` 콜아웃 | 핵심 한 문장 |
 | `#` 제목 | 파일명과 같게 (`{YYYY-MM-DD} {system} {screen_id} {요약}`) |
 | `## 🏷 Todo` | `- [ ] {구체적 작업 항목} ➕ {오늘 날짜}`. 명시된 외부 기한만 `📅`, 작업 예정일은 `⏳`, 표시 시작일은 `🛫` (`docs/conventions.md` → Task dates) |
 | `## 📑 메뉴` | `{메뉴코드} / #업무/{영역}/{하위영역}/{메뉴명}` |

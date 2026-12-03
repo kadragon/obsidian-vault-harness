@@ -150,6 +150,7 @@ Always pick from `99_Template/` when creating a new note:
 
 작성 전 `python3 .claude/lib/related_notes.py - --vault . --domain "<도메인>"`에
 frontmatter와 태그, 공문번호와 PR·이슈 등 확인된 근거를 담은 초안을 표준 입력으로 넘긴다.
+초안 파일은 후보를 검색하는 폴더 밖에 둔다.
 기존 파일로 확인할 때는 `-` 자리에 파일 경로를 넘긴다. JSON의 `reasons`와 후보 본문을
 확인한 뒤, 직접 관련 있는 `link`만 `관련`·`관련 문서` 합계 최대 세 개를 추가한다.
 운영 MOC도 이 수에 포함한다. 원본 첨부 링크는 그대로 기록한다.
