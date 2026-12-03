@@ -370,7 +370,7 @@ An observed login follows `login.do` → `index.do` → `sub.do` → `selectBbsN
 호출 경로·문서 참조·트리거 정확도에 영향을 주므로, 개명 시에는 디렉토리·frontmatter·
 상호참조·normative 문서(AGENTS.md·docs/runbook·delegation·workflows·architecture·
 conventions·_Wiki/workflow·contracts·index)를 일괄 갱신하고 스킬·훅 테스트를 통과시킨다.
-이력 문서(backlog·CHANGELOG·harness-log·design·_Wiki/log·_Sources)는 고치지 않는다.
+이력 문서(CHANGELOG·harness-log·design·_Wiki/log·_Sources)는 고치지 않는다.
 
 **배치 — 소비자 수로 결정한다**
 

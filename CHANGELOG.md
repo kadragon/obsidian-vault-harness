@@ -3,6 +3,7 @@
 ## Unreleased
 
 - [done] [HARNESS] Pilot concise notes and related-note candidates (2026-12-03) → docs/conventions.md
+- [done] [PLAN] Move the work queue from backlog.md to GitHub issues (#48–#55); file the vault path-classifier architecture work as #56–#58 (2026-12-03)
 - [done] [FEAT] Define external deadlines, scheduled dates, and task start dates (2026-12-03) → docs/conventions.md
 - [done] [HARNESS] Resolve HWPX tools from agent-home skill installs (2026-12-03)
 - [done] weekly-report-compile step 6: register the draft in the weekly meeting Google Sheet after approval (2026-11-30)
