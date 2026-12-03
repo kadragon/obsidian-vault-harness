@@ -198,7 +198,6 @@ def infer_area_from_tag(text: str) -> str | None:
     if first == "기타" and second and CATEGORY_MAP.get(second) == "부속":
         return second
 
-    # Special case: #업무/{학사|행정|부속}/{area}/... — use second segment
     if first in ("학사", "행정", "부속") and second:
         # Direct match
         if second in CATEGORY_MAP:
