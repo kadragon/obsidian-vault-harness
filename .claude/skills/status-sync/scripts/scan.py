@@ -162,14 +162,11 @@ def classify(path: Path, profile: Profile) -> dict | None:
         return None
 
     body = text[m.end():]
-    todo_block = profile.todo.search(body)
-
-    if todo_block:
+    open_n = done_n = 0
+    for todo_block in profile.todo.finditer(body):
         todo_text = todo_block.group(1)
-        open_n = len(OPEN_BOX.findall(todo_text))
-        done_n = len(DONE_BOX.findall(todo_text))
-    else:
-        open_n = done_n = 0
+        open_n += len(OPEN_BOX.findall(todo_text))
+        done_n += len(DONE_BOX.findall(todo_text))
 
     return {
         "path": str(path.relative_to(VAULT)),

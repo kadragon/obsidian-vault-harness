@@ -76,8 +76,8 @@ def close_note(path: Path) -> tuple[bool, str]:
     fm_new, changed = OPEN_STATUS_RE.subn("status: closed", fm, count=1)
     if not changed:
         return False, "status is not 'open'"
-    todo = profile_for_path(path, VAULT).todo.search(text, m.end())
-    if todo and OPEN_BOX.search(NEWLINE.sub("\n", todo.group(1))):
+    todos = profile_for_path(path, VAULT).todo.finditer(text, m.end())
+    if any(OPEN_BOX.search(NEWLINE.sub("\n", todo.group(1))) for todo in todos):
         return False, "unchecked todo remains"
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     fm_new = MODIFIED_RE.sub(f"date modified: {now}", fm_new, count=1)

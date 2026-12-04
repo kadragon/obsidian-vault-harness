@@ -125,7 +125,11 @@ def test_changes_profile_skips_long_symbol_prefix():
 
 @pytest.mark.parametrize(
     ("folder", "heading", "quote", "newline"),
-    [("10_Areas", "할 일", "", "\n"), ("14_Changes", "✅ Todo", "> ", "\r")],
+    [
+        ("10_Areas", "할 일", "", "\n"),
+        ("10_Areas", "할일", "> ", "\r\n"),
+        ("14_Changes", "✅ Todo", "> ", "\r"),
+    ],
 )
 def test_close_rechecks_todos_after_scan(tmp_path, monkeypatch, capsys, folder, heading, quote, newline):
     monkeypatch.setattr(apply, "VAULT", tmp_path)
@@ -143,8 +147,11 @@ def test_close_rechecks_todos_after_scan(tmp_path, monkeypatch, capsys, folder, 
         target.write_bytes(body.replace("\n", newline).encode("utf-8"))
         assert scan.bucket(scan.classify(target, profile)) == "auto_close"
     changed = body.replace("Complete\n", f"Complete\n{quote}- [ ] Added after scan\n")
+    if heading == "할일":
+        changed = body.replace("## 처리 결과", "## 할 일\n\n- [ ] Added after scan\n\n## 처리 결과")
     original = changed.replace("\n", newline).encode("utf-8")
     late.write_bytes(original)
+    assert scan.bucket(scan.classify(late, profile)) == "keep_open"
     report = tmp_path / "close.jsonl"
 
     assert apply.main(["apply.py", "close", f"{folder}/late.md", f"{folder}/done.md",
