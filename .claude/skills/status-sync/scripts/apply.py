@@ -17,25 +17,19 @@ import re
 import sys
 from datetime import date, datetime
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+from scan import LINE_END, LINE_START, OPEN_BOX, profile_for_path, todo_sections
+from windows_security import copy_file_security
 
 VAULT = Path(__file__).resolve().parents[4]
 NEWLINE = re.compile(r"(?:\r\n?|\n)")
-# Match physical line boundaries without splitting a CRLF pair.
-LINE_START = r"(?:\A|(?<=\n)|(?<=\r)(?!\n))"
-LINE_END = r"(?=\r|(?<!\r)\n|\Z)"
 FM_RE = re.compile(
     rf"\A\ufeff?---{NEWLINE.pattern}(?P<fields>.*?){NEWLINE.pattern}---{NEWLINE.pattern}",
     re.DOTALL,
 )
 OPEN_STATUS_RE = re.compile(rf"{LINE_START}status:\s*open[^\S\r\n]*{LINE_END}")
 MODIFIED_RE = re.compile(rf"{LINE_START}date modified:[^\r\n]*")
-# Match either the 10_Areas heading (`## 할 일`) or the 14_Changes heading
-# (`## 🏷 Todo`). Both point at the checkbox list where new TODOs append.
-TODO_SECTION_RE = re.compile(
-    rf"((?:\A\ufeff|{LINE_START})##\s*(?:할\s*일|🏷\s*Todo)\s*{LINE_END})"
-    rf"(.*?)(?={LINE_START}##\s|\Z)",
-    re.DOTALL,
-)
 
 
 def _resolve(rel: str) -> Path | None:
@@ -51,8 +45,30 @@ def _resolve(rel: str) -> Path | None:
     return p
 
 
+def _replace_note(path: Path, original: bytes, updated: bytes) -> None:
+    temp = None
+    try:
+        with NamedTemporaryFile(dir=path.parent, prefix=".status-sync-", delete=False) as stream:
+            temp = Path(stream.name)
+            if os.name == "nt":
+                copy_file_security(path, temp)
+            stream.write(updated)
+            stream.flush()
+            if os.name != "nt":
+                temp.chmod(path.stat().st_mode)
+            os.fsync(stream.fileno())
+        if path.read_bytes() != original:
+            raise OSError("note changed during update; retry")
+        os.replace(temp, path)
+        temp = None
+    finally:
+        if temp is not None:
+            temp.unlink(missing_ok=True)
+
+
 def close_note(path: Path) -> tuple[bool, str]:
-    text = path.read_bytes().decode("utf-8")
+    original = path.read_bytes()
+    text = original.decode("utf-8")
     m = FM_RE.match(text)
     if not m:
         return False, "no frontmatter"
@@ -60,10 +76,13 @@ def close_note(path: Path) -> tuple[bool, str]:
     fm_new, changed = OPEN_STATUS_RE.subn("status: closed", fm, count=1)
     if not changed:
         return False, "status is not 'open'"
+    todos = todo_sections(profile_for_path(path, VAULT), text, m.end())
+    if any(OPEN_BOX.search(NEWLINE.sub("\n", todo.group(1))) for todo in todos):
+        return False, "unchecked todo remains"
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     fm_new = MODIFIED_RE.sub(f"date modified: {now}", fm_new, count=1)
     updated = text[:m.start("fields")] + fm_new + text[m.end("fields"):]
-    path.write_bytes(updated.encode("utf-8"))
+    _replace_note(path, original, updated.encode("utf-8"))
     return True, "ok"
 
 
@@ -79,15 +98,19 @@ def _valid_date(value: str) -> bool:
 
 
 def add_todo(path: Path, todo: str, due: str | None = None) -> tuple[bool, str]:
-    text = path.read_bytes().decode("utf-8")
-    m = TODO_SECTION_RE.search(text)
+    original = path.read_bytes()
+    text = original.decode("utf-8")
+    fm = FM_RE.match(text)
+    m = next(todo_sections(profile_for_path(path, VAULT), text, fm.end() if fm else 0), None)
     if not m:
         return False, "no '## 할 일' section"
     if due is not None and not _valid_date(due):
         return False, f"invalid due date: {due}"
     today = datetime.now().strftime("%Y-%m-%d")
-    section_body = m.group(2)
+    section_body = text[m.start(1):m.end(1)]
     body = section_body.rstrip("\r\n")
+    if not body:
+        body = re.sub(r"\r\n\Z|[\r\n]\Z", "", section_body)
     separator = (
         NEWLINE.match(section_body, len(body))
         or NEWLINE.search(section_body)
@@ -105,11 +128,11 @@ def add_todo(path: Path, todo: str, due: str | None = None) -> tuple[bool, str]:
     if due is not None:
         line += f" 📅 {due}"
     # Preserve a single blank line between the new item and the next section.
-    new_block = m.group(1) + body + newline + line + newline * 2
-    new_text = text[:m.start()] + new_block + text[m.end():]
+    new_body = body + newline + line + newline * 2
+    new_text = text[:m.start(1)] + new_body + text[m.end(1):]
     if new_text == text:
         return False, "no-op"
-    path.write_bytes(new_text.encode("utf-8"))
+    _replace_note(path, original, new_text.encode("utf-8"))
     return True, "ok"
 
 
@@ -177,7 +200,10 @@ def cmd_add_todo(args: list[str]) -> int:
     p = _resolve(rel)
     if p is None:
         return 1
-    ok, msg = add_todo(p, todo, due)
+    try:
+        ok, msg = add_todo(p, todo, due)
+    except OSError as exc:
+        ok, msg = False, str(exc)
     print(f"{'OK ' if ok else 'ERR'} add-todo {rel}  — {msg}")
     return 0 if ok else 1
 

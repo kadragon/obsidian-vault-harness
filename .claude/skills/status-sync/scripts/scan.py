@@ -34,11 +34,18 @@ from __future__ import annotations
 import json
 import re
 import sys
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
 VAULT = Path(__file__).resolve().parents[4]
 
+# Match physical line boundaries without splitting a CRLF pair.
+LINE_START = r"(?:\A|(?<=\n)|(?<=\r)(?!\n))"
+LINE_END = r"(?=\r|(?<!\r)\n|\Z)"
+HSPACE = r"[^\S\r\n]"
+LEVEL_TWO = rf"##{HSPACE}+"
+LEVEL_TWO_END = rf"##(?:{HSPACE}|{LINE_END})"
 FM_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 STATUS_RE = re.compile(r"^status:\s*open\s*$", re.MULTILINE)
 # Optional `>` prefix so checkboxes nested in a `> [!todo]` callout count too.
@@ -46,19 +53,29 @@ OPEN_BOX = re.compile(r"^\s*>?\s*-\s*\[\s\]", re.MULTILINE)
 DONE_BOX = re.compile(r"^\s*>?\s*-\s*\[x\]", re.MULTILINE | re.IGNORECASE)
 # A callout marker line, e.g. `[!success]- 처리 결과` (after the `>` is stripped).
 CALLOUT_MARKER = re.compile(r"\[![^\]]+\][+-]?")
+FENCE_LINE = re.compile(r" {0,3}(`{3,}|~{3,})([^\r\n]*)")
+COMMENT_START = re.compile(r" {0,3}<!--")
+PHYSICAL_LINE = re.compile(r"([^\r\n]*)(\r\n?|\n|\Z)")
+FENCE_MASK = "\0"
 
 EXCERPT_CHARS = 800
+
+
+def _section_pattern(body_pat: str) -> re.Pattern:
+    # Capture the body at its original offsets for byte-preserving edits.
+    return re.compile(
+        rf"(?:\A\ufeff|{LINE_START}){LEVEL_TWO}{body_pat}{HSPACE}*{LINE_END}"
+        rf"(.*?)(?={LINE_START}{LEVEL_TWO_END}|\Z)",
+        re.DOTALL,
+    )
 
 
 def _section_re(heading: str) -> re.Pattern:
     # Match a level-2 heading whose trimmed text equals `heading` (ignoring
     # surrounding whitespace/emoji spacing), and capture until the next `## `
     # or EOF.
-    esc = re.escape(heading).replace(r"\ ", r"\s+")
-    return re.compile(
-        rf"^##\s*{esc}\s*$(.*?)(?=^##\s|\Z)",
-        re.MULTILINE | re.DOTALL,
-    )
+    esc = re.escape(heading).replace(r"\ ", rf"{HSPACE}+")
+    return _section_pattern(esc)
 
 
 def _section_re_any(body_pat: str) -> re.Pattern:
@@ -67,10 +84,7 @@ def _section_re_any(body_pat: str) -> re.Pattern:
     # many heading variants across years (`할 일`/`🏷 Todo`, `처리 결과`/`🛠 주요
     # 코드`/`✔ 처리 방안`); existing notes are immutable (GP#1) so the parser
     # matches old and new forms alike.
-    return re.compile(
-        rf"^##\s*(?:[^\w\s]+\s*)*(?:{body_pat})\s*$(.*?)(?=^##\s|\Z)",
-        re.MULTILINE | re.DOTALL,
-    )
+    return _section_pattern(rf"(?:[^\w\s]{HSPACE}*)*(?:{body_pat})")
 
 
 @dataclass(frozen=True)
@@ -82,34 +96,66 @@ class Profile:
     result: re.Pattern  # result section (처리 결과 / 주요 코드)
 
 
-PROFILES: list[Profile] = [
-    Profile(
-        name="areas",
-        root=VAULT / "10_Areas",
-        todo=_section_re("할 일"),
-        context=_section_re("현황"),
-        result=_section_re("처리 결과"),
-    ),
-    Profile(
-        name="changes",
-        root=VAULT / "14_Changes",
-        # Alternations cover both the current template headings (할 일 / 수정
-        # 사유 / 처리 결과) and legacy emoji variants still in 14_Changes.
-        todo=_section_re_any(r"할\s*일|Todo"),
-        context=_section_re_any(r"수정\s*사유|발생\s*정보"),
-        result=_section_re_any(r"처리\s*결과|처리\s*방안|주요\s*코드"),
-    ),
-]
+AREAS = Profile(
+    name="areas",
+    root=VAULT / "10_Areas",
+    todo=_section_pattern(rf"할{HSPACE}*일"),
+    context=_section_re("현황"),
+    result=_section_re("처리 결과"),
+)
+CHANGES = Profile(
+    name="changes",
+    root=VAULT / "14_Changes",
+    # Alternations cover both the current template headings (할 일 / 수정
+    # 사유 / 처리 결과) and legacy emoji variants still in 14_Changes.
+    todo=_section_re_any(rf"할{HSPACE}*일|Todo"),
+    context=_section_re_any(rf"수정{HSPACE}*사유|발생{HSPACE}*정보"),
+    result=_section_re_any(rf"처리{HSPACE}*결과|처리{HSPACE}*방안|주요{HSPACE}*코드"),
+)
+PROFILES = [AREAS, CHANGES]
+
+
+def profile_for_path(path: Path, vault: Path) -> Profile:
+    for profile in PROFILES:
+        if path.is_relative_to(vault / profile.root.name):
+            return profile
+    # Apply has also accepted notes outside the scanned folders. The changes
+    # profile includes both heading forms accepted there by the legacy writer.
+    return CHANGES
+
+
+def todo_sections(profile: Profile, text: str, start: int = 0) -> Iterator[re.Match[str]]:
+    """Match real todo sections while retaining their offsets in the note."""
+    visible = [text[:start]]
+    delimiter = ""
+    comment = False
+    for line in PHYSICAL_LINE.finditer(text, start):
+        content, ending = line.groups()
+        fence = FENCE_LINE.fullmatch(content)
+        if delimiter:
+            visible.append(FENCE_MASK * len(content) + ending)
+            if fence and fence[1].startswith(delimiter) and not fence[2].strip():
+                delimiter = ""
+        elif comment or COMMENT_START.match(content):
+            visible.append(FENCE_MASK * len(content) + ending)
+            comment = "-->" not in content
+        elif fence and (fence[1][0] == "~" or "`" not in fence[2]):
+            delimiter = fence[1]
+            visible.append(FENCE_MASK * len(content) + ending)
+        else:
+            visible.append(line.group())
+    return profile.todo.finditer("".join(visible), start)
+
+
+def _truncate_excerpt(text: str) -> str:
+    return text[:EXCERPT_CHARS].rstrip() + " …" if len(text) > EXCERPT_CHARS else text
 
 
 def _excerpt(section_re: re.Pattern, body: str) -> str:
     m = section_re.search(body)
     if not m:
         return ""
-    text = m.group(1).strip()
-    if len(text) > EXCERPT_CHARS:
-        text = text[:EXCERPT_CHARS].rstrip() + " …"
-    return text
+    return _truncate_excerpt(m.group(1).strip())
 
 
 def _result_filled(section_re: re.Pattern, body: str) -> bool:
@@ -148,14 +194,13 @@ def classify(path: Path, profile: Profile) -> dict | None:
         return None
 
     body = text[m.end():]
-    todo_block = profile.todo.search(body)
-
-    if todo_block:
+    open_n = done_n = 0
+    excerpts = []
+    for todo_block in todo_sections(profile, body):
         todo_text = todo_block.group(1)
-        open_n = len(OPEN_BOX.findall(todo_text))
-        done_n = len(DONE_BOX.findall(todo_text))
-    else:
-        open_n = done_n = 0
+        open_n += len(OPEN_BOX.findall(todo_text))
+        done_n += len(DONE_BOX.findall(todo_text))
+        excerpts.append(todo_text.replace(FENCE_MASK, "").strip())
 
     return {
         "path": str(path.relative_to(VAULT)),
@@ -164,7 +209,7 @@ def classify(path: Path, profile: Profile) -> dict | None:
         "todo_done": done_n,
         "result_filled": _result_filled(profile.result, body),
         "status_excerpt": _excerpt(profile.context, body),
-        "todo_excerpt": _excerpt(profile.todo, body),
+        "todo_excerpt": _truncate_excerpt("\n\n".join(filter(None, excerpts))),
     }
 
 

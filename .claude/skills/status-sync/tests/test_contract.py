@@ -21,6 +21,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve()
 SCRIPTS = HERE.parents[1] / "scripts"
+sys.path.insert(0, str(SCRIPTS))
 VAULT = HERE.parents[4]
 TEMPLATES = VAULT / "99_Template"
 
