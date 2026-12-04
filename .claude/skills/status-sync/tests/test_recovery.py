@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -58,6 +60,67 @@ def test_note_replace_failure_preserves_original(tmp_path, monkeypatch, capsys, 
     assert list(target.parent.iterdir()) == [target]
     if command == "close":
         assert [row["event"] for row in records(report)] == ["planned", "failed"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows file ACLs")
+@pytest.mark.parametrize("command", ["close", "add-todo"])
+def test_replace_preserves_windows_acl(tmp_path, monkeypatch, command):
+    monkeypatch.setattr(apply, "VAULT", tmp_path)
+    rel = "10_Areas/note.md"
+    target = note(tmp_path, "note.md")
+    target.write_text("---\nstatus: open\n---\n## 할 일\n- [x] Done\n", encoding="utf-8")
+    # Disable inheritance and deny read to the built-in Guests group.
+    subprocess.run(["icacls", str(target), "/inheritance:d", "/deny",
+                    "*S-1-5-32-546:(R)"], check=True, capture_output=True)
+
+    def acl(path):
+        result = subprocess.check_output(["icacls", path.name], cwd=path.parent)
+        return [line.strip() for line in result[len(path.name):].splitlines()[:-2]]
+
+    expected = acl(target)
+    replace = os.replace
+    copy_security = apply.copy_file_security
+
+    def copy_before_writing(source, destination):
+        assert destination.stat().st_size == 0
+        copy_security(source, destination)
+
+    def check_acl(source, destination):
+        assert acl(source) == expected
+        replace(source, destination)
+
+    monkeypatch.setattr(apply, "copy_file_security", copy_before_writing)
+    monkeypatch.setattr(apply.os, "replace", check_acl)
+    options = ["Follow up"] if command == "add-todo" else []
+    assert apply.main(["apply.py", command, rel, *options]) == 0
+    assert acl(target) == expected
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows file ACLs")
+def test_security_copy_failure_leaves_original(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(apply, "VAULT", tmp_path)
+    target = note(tmp_path, "note.md")
+    original = target.read_bytes()
+
+    def fail(source, destination):
+        assert destination.stat().st_size == 0
+        raise PermissionError("cannot read note permissions")
+
+    monkeypatch.setattr(apply, "copy_file_security", fail)
+    assert apply.main(["apply.py", "close", "10_Areas/note.md"]) == 1
+    assert "ERR close 10_Areas/note.md  — cannot read note permissions" in capsys.readouterr().out
+    assert target.read_bytes() == original
+    assert list(target.parent.iterdir()) == [target]
+
+
+def test_changes_profile_skips_long_symbol_prefix():
+    subprocess.run(
+        [sys.executable, "-c",
+         "from scan import CHANGES; "
+         "assert CHANGES.todo.search('## ' + '-' * 64 + '\\n## Todo\\n- [x] Done').group(1) "
+         "== '\\n- [x] Done'"],
+        cwd=SCRIPTS, check=True, timeout=15,
+    )
 
 
 @pytest.mark.parametrize(

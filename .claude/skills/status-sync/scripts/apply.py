@@ -15,11 +15,12 @@ import json
 import os
 import re
 import sys
-from tempfile import NamedTemporaryFile
 from datetime import date, datetime
 from pathlib import Path
+from tempfile import NamedTemporaryFile
 
 from scan import LINE_END, LINE_START, OPEN_BOX, profile_for_path
+from windows_security import copy_file_security
 
 VAULT = Path(__file__).resolve().parents[4]
 NEWLINE = re.compile(r"(?:\r\n?|\n)")
@@ -49,6 +50,8 @@ def _replace_note(path: Path, original: bytes, updated: bytes) -> None:
     try:
         with NamedTemporaryFile(dir=path.parent, prefix=".status-sync-", delete=False) as stream:
             temp = Path(stream.name)
+            if os.name == "nt":
+                copy_file_security(path, temp)
             stream.write(updated)
             stream.flush()
             if os.name != "nt":

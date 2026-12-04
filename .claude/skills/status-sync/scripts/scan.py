@@ -76,7 +76,7 @@ def _section_re_any(body_pat: str) -> re.Pattern:
     # many heading variants across years (`할 일`/`🏷 Todo`, `처리 결과`/`🛠 주요
     # 코드`/`✔ 처리 방안`); existing notes are immutable (GP#1) so the parser
     # matches old and new forms alike.
-    return _section_pattern(rf"(?:[^\w\s]+\s*)*(?:{body_pat})")
+    return _section_pattern(rf"(?:[^\w\s]\s*)*(?:{body_pat})")
 
 
 @dataclass(frozen=True)
@@ -91,7 +91,7 @@ class Profile:
 AREAS = Profile(
     name="areas",
     root=VAULT / "10_Areas",
-    todo=_section_re("할 일"),
+    todo=_section_pattern(r"할\s*일"),
     context=_section_re("현황"),
     result=_section_re("처리 결과"),
 )

@@ -96,11 +96,13 @@ def test_add_todo_uses_changes_profile(tmp_path, monkeypatch, heading, newline, 
     assert path.read_bytes() == bom + expected.replace("\n", newline).encode("utf-8")
 
 
-def test_add_todo_uses_areas_profile(tmp_path, monkeypatch):
+@pytest.mark.parametrize("heading", ["할 일", "할일"])
+def test_add_todo_uses_areas_profile(tmp_path, monkeypatch, heading):
     monkeypatch.setattr(apply, "VAULT", tmp_path)
     path = tmp_path / "10_Areas" / "note.md"
     path.parent.mkdir()
-    original = "## 🏷 Todo\n\n- [x] Other list\n\n" + NOTE[NOTE.index("## 할 일"):]
+    todo_section = NOTE[NOTE.index("## 할 일"):].replace("## 할 일", f"## {heading}")
+    original = "## 🏷 Todo\n\n- [x] Other list\n\n" + todo_section
     path.write_bytes(original.encode("utf-8"))
 
     with patch.object(apply, "datetime") as clock:
