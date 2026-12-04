@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import ctypes
-from ctypes import wintypes
 from pathlib import Path
 
 OWNER_GROUP_DACL = 0x00000007
@@ -14,6 +13,8 @@ INSUFFICIENT_BUFFER = 122
 
 def copy_file_security(source: Path, target: Path) -> None:
     """Apply the source's access policy before the replacement gets any data."""
+    from ctypes import wintypes
+
     advapi = ctypes.WinDLL("advapi32", use_last_error=True)
     get_security = advapi.GetFileSecurityW
     get_security.argtypes = [

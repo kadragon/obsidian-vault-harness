@@ -109,6 +109,8 @@ def add_todo(path: Path, todo: str, due: str | None = None) -> tuple[bool, str]:
     today = datetime.now().strftime("%Y-%m-%d")
     section_body = text[m.start(1):m.end(1)]
     body = section_body.rstrip("\r\n")
+    if not body:
+        body = re.sub(r"\r\n\Z|[\r\n]\Z", "", section_body)
     separator = (
         NEWLINE.match(section_body, len(body))
         or NEWLINE.search(section_body)

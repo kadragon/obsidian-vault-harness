@@ -117,8 +117,9 @@ def test_changes_profile_skips_long_symbol_prefix():
     subprocess.run(
         [sys.executable, "-c",
          "from scan import CHANGES; "
-         "assert CHANGES.todo.search('## ' + '-' * 64 + '\\n## Todo\\n- [x] Done').group(1) "
-         "== '\\n- [x] Done'"],
+         "body = '### Todo\\n- [ ] Subheading\\n## ' + '-' * 64 + '\\n## Todo\\n- [x] Done'; "
+         "match = CHANGES.todo.search(body); "
+         "assert match.start() == body.rindex('## Todo') and match.group(1) == '\\n- [x] Done'"],
         cwd=SCRIPTS, check=True, timeout=15,
     )
 
