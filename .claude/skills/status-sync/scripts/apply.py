@@ -19,7 +19,7 @@ from datetime import date, datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from scan import LINE_END, LINE_START, OPEN_BOX, profile_for_path
+from scan import LINE_END, LINE_START, OPEN_BOX, profile_for_path, todo_sections
 from windows_security import copy_file_security
 
 VAULT = Path(__file__).resolve().parents[4]
@@ -76,7 +76,7 @@ def close_note(path: Path) -> tuple[bool, str]:
     fm_new, changed = OPEN_STATUS_RE.subn("status: closed", fm, count=1)
     if not changed:
         return False, "status is not 'open'"
-    todos = profile_for_path(path, VAULT).todo.finditer(text, m.end())
+    todos = todo_sections(profile_for_path(path, VAULT), text, m.end())
     if any(OPEN_BOX.search(NEWLINE.sub("\n", todo.group(1))) for todo in todos):
         return False, "unchecked todo remains"
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -101,13 +101,13 @@ def add_todo(path: Path, todo: str, due: str | None = None) -> tuple[bool, str]:
     original = path.read_bytes()
     text = original.decode("utf-8")
     fm = FM_RE.match(text)
-    m = profile_for_path(path, VAULT).todo.search(text, fm.end() if fm else 0)
+    m = next(todo_sections(profile_for_path(path, VAULT), text, fm.end() if fm else 0), None)
     if not m:
         return False, "no '## 할 일' section"
     if due is not None and not _valid_date(due):
         return False, f"invalid due date: {due}"
     today = datetime.now().strftime("%Y-%m-%d")
-    section_body = m.group(1)
+    section_body = text[m.start(1):m.end(1)]
     body = section_body.rstrip("\r\n")
     separator = (
         NEWLINE.match(section_body, len(body))

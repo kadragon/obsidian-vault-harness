@@ -123,6 +123,21 @@ def test_changes_profile_skips_long_symbol_prefix():
     )
 
 
+@pytest.mark.parametrize("fence", ["```markdown", "~~~~ markdown"])
+def test_todo_examples_inside_code_fences_do_not_count(tmp_path, monkeypatch, fence):
+    monkeypatch.setattr(scan, "VAULT", tmp_path)
+    target = note(tmp_path, "note.md")
+    target.write_text(
+        f"---\nstatus: open\n---\n## 할 일\n\n## 처리 결과\n\n- Recorded result\n\n{fence}\n"
+        f"## 할 일\n- [x] Example\n{fence[0] * 5}\n",
+        encoding="utf-8",
+    )
+    info = scan.classify(target, scan.AREAS)
+    assert info["todo_done"] == 0
+    assert scan.bucket(info) == "review"
+    assert "Example" not in info["todo_excerpt"]
+
+
 @pytest.mark.parametrize(
     ("folder", "heading", "quote", "newline"),
     [
@@ -151,7 +166,9 @@ def test_close_rechecks_todos_after_scan(tmp_path, monkeypatch, capsys, folder, 
         changed = body.replace("## 처리 결과", "## 할 일\n\n- [ ] Added after scan\n\n## 처리 결과")
     original = changed.replace("\n", newline).encode("utf-8")
     late.write_bytes(original)
-    assert scan.bucket(scan.classify(late, profile)) == "keep_open"
+    info = scan.classify(late, profile)
+    assert scan.bucket(info) == "keep_open"
+    assert "Added after scan" in info["todo_excerpt"]
     report = tmp_path / "close.jsonl"
 
     assert apply.main(["apply.py", "close", f"{folder}/late.md", f"{folder}/done.md",

@@ -34,6 +34,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -49,6 +50,8 @@ OPEN_BOX = re.compile(r"^\s*>?\s*-\s*\[\s\]", re.MULTILINE)
 DONE_BOX = re.compile(r"^\s*>?\s*-\s*\[x\]", re.MULTILINE | re.IGNORECASE)
 # A callout marker line, e.g. `[!success]- 처리 결과` (after the `>` is stripped).
 CALLOUT_MARKER = re.compile(r"\[![^\]]+\][+-]?")
+FENCE_LINE = re.compile(r" {0,3}(`{3,}|~{3,})([^\r\n]*)")
+FENCE_MASK = "\0"
 
 EXCERPT_CHARS = 800
 
@@ -116,14 +119,34 @@ def profile_for_path(path: Path, vault: Path) -> Profile:
     return CHANGES
 
 
+def todo_sections(profile: Profile, text: str, start: int = 0) -> Iterator[re.Match[str]]:
+    """Match real todo sections while retaining their offsets in the note."""
+    visible = [text[:start]]
+    delimiter = ""
+    for line in text[start:].splitlines(keepends=True):
+        content = line.rstrip("\r\n")
+        fence = FENCE_LINE.fullmatch(content)
+        if delimiter:
+            visible.append(FENCE_MASK * len(content) + line[len(content):])
+            if fence and fence[1].startswith(delimiter) and not fence[2].strip():
+                delimiter = ""
+        elif fence and (fence[1][0] == "~" or "`" not in fence[2]):
+            delimiter = fence[1]
+            visible.append(FENCE_MASK * len(content) + line[len(content):])
+        else:
+            visible.append(line)
+    return profile.todo.finditer("".join(visible), start)
+
+
+def _truncate_excerpt(text: str) -> str:
+    return text[:EXCERPT_CHARS].rstrip() + " …" if len(text) > EXCERPT_CHARS else text
+
+
 def _excerpt(section_re: re.Pattern, body: str) -> str:
     m = section_re.search(body)
     if not m:
         return ""
-    text = m.group(1).strip()
-    if len(text) > EXCERPT_CHARS:
-        text = text[:EXCERPT_CHARS].rstrip() + " …"
-    return text
+    return _truncate_excerpt(m.group(1).strip())
 
 
 def _result_filled(section_re: re.Pattern, body: str) -> bool:
@@ -163,10 +186,12 @@ def classify(path: Path, profile: Profile) -> dict | None:
 
     body = text[m.end():]
     open_n = done_n = 0
-    for todo_block in profile.todo.finditer(body):
+    excerpts = []
+    for todo_block in todo_sections(profile, body):
         todo_text = todo_block.group(1)
         open_n += len(OPEN_BOX.findall(todo_text))
         done_n += len(DONE_BOX.findall(todo_text))
+        excerpts.append(todo_text.replace(FENCE_MASK, "").strip())
 
     return {
         "path": str(path.relative_to(VAULT)),
@@ -175,7 +200,7 @@ def classify(path: Path, profile: Profile) -> dict | None:
         "todo_done": done_n,
         "result_filled": _result_filled(profile.result, body),
         "status_excerpt": _excerpt(profile.context, body),
-        "todo_excerpt": _excerpt(profile.todo, body),
+        "todo_excerpt": _truncate_excerpt("\n\n".join(filter(None, excerpts))),
     }
 
 
