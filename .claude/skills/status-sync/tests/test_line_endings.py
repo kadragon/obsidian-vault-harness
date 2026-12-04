@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 from codecs import BOM_UTF8
 from datetime import datetime
 from pathlib import Path
@@ -9,8 +10,10 @@ from unittest.mock import patch
 
 import pytest
 
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+sys.path.insert(0, str(SCRIPTS))
 SPEC = importlib.util.spec_from_file_location(
-    "status_apply_line_endings", Path(__file__).resolve().parents[1] / "scripts" / "apply.py"
+    "status_apply_line_endings", SCRIPTS / "apply.py"
 )
 apply = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(apply)
@@ -35,12 +38,13 @@ def bom(request):
 
 def test_close_preserves_note_bytes(tmp_path, newline, bom):
     path = tmp_path / "note.md"
-    path.write_bytes(bom + NOTE.replace("\n", newline).encode("utf-8"))
+    original = NOTE.replace("- [ ] 기존", "- [x] 기존")
+    path.write_bytes(bom + original.replace("\n", newline).encode("utf-8"))
     with patch.object(apply, "datetime") as clock:
         clock.now.return_value = NOW
         assert apply.close_note(path) == (True, "ok")
 
-    expected = NOTE.replace("status: open", "status: closed").replace(
+    expected = original.replace("status: open", "status: closed").replace(
         "date modified: 2026-01-01", "date modified: 2026-09-12 13:14:15"
     )
     assert path.read_bytes() == bom + expected.replace("\n", newline).encode("utf-8")
@@ -61,7 +65,7 @@ def test_mixed_line_endings_preserve_surrounding_text(tmp_path):
     path = tmp_path / "note.md"
     original = (
         "---\r\nstatus: open\n\r\n---\r\n# Work\n\n## 🏷 Todo\r\n"
-        "\n- [ ] Existing\r\n\r\n## Result\n- Done\n"
+        "\n- [x] Existing\r\n\r\n## Result\n- Done\n"
     ).encode("utf-8")
     path.write_bytes(original)
 
@@ -71,6 +75,37 @@ def test_mixed_line_endings_preserve_surrounding_text(tmp_path):
         assert apply.add_todo(path, "New") == (True, "ok")
 
     expected = original.replace(b"status: open", b"status: closed").replace(
-        b"- [ ] Existing\r\n", "- [ ] Existing\r\n- [ ] New ➕ 2026-09-12\r\n".encode("utf-8")
+        b"- [x] Existing\r\n", "- [x] Existing\r\n- [ ] New ➕ 2026-09-12\r\n".encode("utf-8")
     )
     assert path.read_bytes() == expected
+
+
+@pytest.mark.parametrize("heading", ["Todo", "✅ Todo"])
+def test_add_todo_uses_changes_profile(tmp_path, monkeypatch, heading, newline, bom):
+    monkeypatch.setattr(apply, "VAULT", tmp_path)
+    path = tmp_path / "14_Changes" / "note.md"
+    path.parent.mkdir()
+    original = NOTE.replace("## 할 일", f"## {heading}")
+    path.write_bytes(bom + original.replace("\n", newline).encode("utf-8"))
+
+    with patch.object(apply, "datetime") as clock:
+        clock.now.return_value = NOW
+        assert apply.add_todo(path, "신규") == (True, "ok")
+
+    expected = original.replace("> - [ ] 기존\n", "> - [ ] 기존\n> - [ ] 신규 ➕ 2026-09-12\n")
+    assert path.read_bytes() == bom + expected.replace("\n", newline).encode("utf-8")
+
+
+def test_add_todo_uses_areas_profile(tmp_path, monkeypatch):
+    monkeypatch.setattr(apply, "VAULT", tmp_path)
+    path = tmp_path / "10_Areas" / "note.md"
+    path.parent.mkdir()
+    original = "## 🏷 Todo\n\n- [x] Other list\n\n" + NOTE[NOTE.index("## 할 일"):]
+    path.write_bytes(original.encode("utf-8"))
+
+    with patch.object(apply, "datetime") as clock:
+        clock.now.return_value = NOW
+        assert apply.add_todo(path, "신규") == (True, "ok")
+
+    expected = original.replace("> - [ ] 기존\n", "> - [ ] 기존\n> - [ ] 신규 ➕ 2026-09-12\n")
+    assert path.read_bytes() == expected.encode("utf-8")

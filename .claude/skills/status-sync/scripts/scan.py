@@ -39,6 +39,9 @@ from pathlib import Path
 
 VAULT = Path(__file__).resolve().parents[4]
 
+# Match physical line boundaries without splitting a CRLF pair.
+LINE_START = r"(?:\A|(?<=\n)|(?<=\r)(?!\n))"
+LINE_END = r"(?=\r|(?<!\r)\n|\Z)"
 FM_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 STATUS_RE = re.compile(r"^status:\s*open\s*$", re.MULTILINE)
 # Optional `>` prefix so checkboxes nested in a `> [!todo]` callout count too.
@@ -50,15 +53,21 @@ CALLOUT_MARKER = re.compile(r"\[![^\]]+\][+-]?")
 EXCERPT_CHARS = 800
 
 
+def _section_pattern(body_pat: str) -> re.Pattern:
+    # Capture the body at its original offsets for byte-preserving edits.
+    return re.compile(
+        rf"(?:\A\ufeff|{LINE_START})##\s*{body_pat}\s*{LINE_END}"
+        rf"(.*?)(?={LINE_START}##\s|\Z)",
+        re.DOTALL,
+    )
+
+
 def _section_re(heading: str) -> re.Pattern:
     # Match a level-2 heading whose trimmed text equals `heading` (ignoring
     # surrounding whitespace/emoji spacing), and capture until the next `## `
     # or EOF.
     esc = re.escape(heading).replace(r"\ ", r"\s+")
-    return re.compile(
-        rf"^##\s*{esc}\s*$(.*?)(?=^##\s|\Z)",
-        re.MULTILINE | re.DOTALL,
-    )
+    return _section_pattern(esc)
 
 
 def _section_re_any(body_pat: str) -> re.Pattern:
@@ -67,10 +76,7 @@ def _section_re_any(body_pat: str) -> re.Pattern:
     # many heading variants across years (`할 일`/`🏷 Todo`, `처리 결과`/`🛠 주요
     # 코드`/`✔ 처리 방안`); existing notes are immutable (GP#1) so the parser
     # matches old and new forms alike.
-    return re.compile(
-        rf"^##\s*(?:[^\w\s]+\s*)*(?:{body_pat})\s*$(.*?)(?=^##\s|\Z)",
-        re.MULTILINE | re.DOTALL,
-    )
+    return _section_pattern(rf"(?:[^\w\s]+\s*)*(?:{body_pat})")
 
 
 @dataclass(frozen=True)
@@ -82,24 +88,32 @@ class Profile:
     result: re.Pattern  # result section (처리 결과 / 주요 코드)
 
 
-PROFILES: list[Profile] = [
-    Profile(
-        name="areas",
-        root=VAULT / "10_Areas",
-        todo=_section_re("할 일"),
-        context=_section_re("현황"),
-        result=_section_re("처리 결과"),
-    ),
-    Profile(
-        name="changes",
-        root=VAULT / "14_Changes",
-        # Alternations cover both the current template headings (할 일 / 수정
-        # 사유 / 처리 결과) and legacy emoji variants still in 14_Changes.
-        todo=_section_re_any(r"할\s*일|Todo"),
-        context=_section_re_any(r"수정\s*사유|발생\s*정보"),
-        result=_section_re_any(r"처리\s*결과|처리\s*방안|주요\s*코드"),
-    ),
-]
+AREAS = Profile(
+    name="areas",
+    root=VAULT / "10_Areas",
+    todo=_section_re("할 일"),
+    context=_section_re("현황"),
+    result=_section_re("처리 결과"),
+)
+CHANGES = Profile(
+    name="changes",
+    root=VAULT / "14_Changes",
+    # Alternations cover both the current template headings (할 일 / 수정
+    # 사유 / 처리 결과) and legacy emoji variants still in 14_Changes.
+    todo=_section_re_any(r"할\s*일|Todo"),
+    context=_section_re_any(r"수정\s*사유|발생\s*정보"),
+    result=_section_re_any(r"처리\s*결과|처리\s*방안|주요\s*코드"),
+)
+PROFILES = [AREAS, CHANGES]
+
+
+def profile_for_path(path: Path, vault: Path) -> Profile:
+    for profile in PROFILES:
+        if path.is_relative_to(vault / profile.root.name):
+            return profile
+    # Apply has also accepted notes outside the scanned folders. The changes
+    # profile includes both heading forms accepted there by the legacy writer.
+    return CHANGES
 
 
 def _excerpt(section_re: re.Pattern, body: str) -> str:

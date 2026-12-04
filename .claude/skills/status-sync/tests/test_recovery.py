@@ -3,10 +3,17 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sys
 from pathlib import Path
 
+import pytest
+
+SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+sys.path.insert(0, str(SCRIPTS))
+import scan
+
 SPEC = importlib.util.spec_from_file_location(
-    "status_apply_recovery", Path(__file__).resolve().parents[1] / "scripts" / "apply.py"
+    "status_apply_recovery", SCRIPTS / "apply.py"
 )
 apply = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(apply)
@@ -20,7 +27,69 @@ def note(vault: Path, name: str, status: str = "open") -> Path:
 
 
 def records(report: Path) -> list[dict]:
-    return [json.loads(line) for line in report.read_text().splitlines()]
+    return [json.loads(line) for line in report.read_text(encoding="utf-8").splitlines()]
+
+
+@pytest.mark.parametrize("command", ["close", "add-todo"])
+def test_note_replace_failure_preserves_original(tmp_path, monkeypatch, capsys, command):
+    monkeypatch.setattr(apply, "VAULT", tmp_path)
+    rel = "10_Areas/note.md"
+    target = note(tmp_path, "note.md")
+    original = "\ufeff---\r\nstatus: open\r\n---\r\n## 할 일\r\n\r\n- [x] 기존\r\n".encode("utf-8")
+    target.write_bytes(original)
+    report = tmp_path / "close.jsonl"
+    marker = b"status: closed" if command == "close" else b"- [ ] Follow up"
+    replacements = []
+
+    def fail_replace(source, destination):
+        assert Path(source).parent == target.parent
+        assert marker in Path(source).read_bytes()
+        assert Path(destination) == target
+        replacements.append(source)
+        raise PermissionError("note is locked")
+
+    monkeypatch.setattr(apply.os, "replace", fail_replace)
+    options = ["--report", str(report)] if command == "close" else ["Follow up"]
+
+    assert apply.main(["apply.py", command, rel, *options]) == 1
+    assert len(replacements) == 1
+    assert f"ERR {command} {rel}  — note is locked" in capsys.readouterr().out
+    assert target.read_bytes() == original
+    assert list(target.parent.iterdir()) == [target]
+    if command == "close":
+        assert [row["event"] for row in records(report)] == ["planned", "failed"]
+
+
+@pytest.mark.parametrize(
+    ("folder", "heading", "quote", "newline"),
+    [("10_Areas", "할 일", "", "\n"), ("14_Changes", "✅ Todo", "> ", "\r")],
+)
+def test_close_rechecks_todos_after_scan(tmp_path, monkeypatch, capsys, folder, heading, quote, newline):
+    monkeypatch.setattr(apply, "VAULT", tmp_path)
+    monkeypatch.setattr(scan, "VAULT", tmp_path)
+    profile = next(p for p in scan.PROFILES if p.root.name == folder)
+    body = (
+        f"---\nstatus: open\n---\n## {heading}\n\n{quote}- [x] Complete\n\n"
+        "## 처리 결과\n\n- Recorded result\n\n## Other\n- [ ] Outside todo section\n"
+    )
+
+    late = tmp_path / folder / "late.md"
+    done = late.with_name("done.md")
+    late.parent.mkdir()
+    for target in (late, done):
+        target.write_bytes(body.replace("\n", newline).encode("utf-8"))
+        assert scan.bucket(scan.classify(target, profile)) == "auto_close"
+    changed = body.replace("Complete\n", f"Complete\n{quote}- [ ] Added after scan\n")
+    original = changed.replace("\n", newline).encode("utf-8")
+    late.write_bytes(original)
+    report = tmp_path / "close.jsonl"
+
+    assert apply.main(["apply.py", "close", f"{folder}/late.md", f"{folder}/done.md",
+                       "--report", str(report)]) == 1
+    assert f"ERR close {folder}/late.md  — unchecked todo remains" in capsys.readouterr().out
+    assert late.read_bytes() == original
+    assert b"status: closed" in done.read_bytes()
+    assert [row["event"] for row in records(report)] == ["planned", "failed", "closed"]
 
 
 def test_report_retains_successes_when_other_targets_fail(tmp_path, monkeypatch):
