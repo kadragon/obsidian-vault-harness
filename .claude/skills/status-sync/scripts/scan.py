@@ -45,6 +45,7 @@ LINE_START = r"(?:\A|(?<=\n)|(?<=\r)(?!\n))"
 LINE_END = r"(?=\r|(?<!\r)\n|\Z)"
 HSPACE = r"[^\S\r\n]"
 LEVEL_TWO = rf"##{HSPACE}+"
+LEVEL_TWO_END = rf"##(?:{HSPACE}|{LINE_END})"
 FM_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 STATUS_RE = re.compile(r"^status:\s*open\s*$", re.MULTILINE)
 # Optional `>` prefix so checkboxes nested in a `> [!todo]` callout count too.
@@ -53,6 +54,8 @@ DONE_BOX = re.compile(r"^\s*>?\s*-\s*\[x\]", re.MULTILINE | re.IGNORECASE)
 # A callout marker line, e.g. `[!success]- 처리 결과` (after the `>` is stripped).
 CALLOUT_MARKER = re.compile(r"\[![^\]]+\][+-]?")
 FENCE_LINE = re.compile(r" {0,3}(`{3,}|~{3,})([^\r\n]*)")
+COMMENT_START = re.compile(r" {0,3}<!--")
+PHYSICAL_LINE = re.compile(r"([^\r\n]*)(\r\n?|\n|\Z)")
 FENCE_MASK = "\0"
 
 EXCERPT_CHARS = 800
@@ -62,7 +65,7 @@ def _section_pattern(body_pat: str) -> re.Pattern:
     # Capture the body at its original offsets for byte-preserving edits.
     return re.compile(
         rf"(?:\A\ufeff|{LINE_START}){LEVEL_TWO}{body_pat}{HSPACE}*{LINE_END}"
-        rf"(.*?)(?={LINE_START}{LEVEL_TWO}|\Z)",
+        rf"(.*?)(?={LINE_START}{LEVEL_TWO_END}|\Z)",
         re.DOTALL,
     )
 
@@ -125,18 +128,22 @@ def todo_sections(profile: Profile, text: str, start: int = 0) -> Iterator[re.Ma
     """Match real todo sections while retaining their offsets in the note."""
     visible = [text[:start]]
     delimiter = ""
-    for line in text[start:].splitlines(keepends=True):
-        content = line.rstrip("\r\n")
+    comment = False
+    for line in PHYSICAL_LINE.finditer(text, start):
+        content, ending = line.groups()
         fence = FENCE_LINE.fullmatch(content)
         if delimiter:
-            visible.append(FENCE_MASK * len(content) + line[len(content):])
+            visible.append(FENCE_MASK * len(content) + ending)
             if fence and fence[1].startswith(delimiter) and not fence[2].strip():
                 delimiter = ""
+        elif comment or COMMENT_START.match(content):
+            visible.append(FENCE_MASK * len(content) + ending)
+            comment = "-->" not in content
         elif fence and (fence[1][0] == "~" or "`" not in fence[2]):
             delimiter = fence[1]
-            visible.append(FENCE_MASK * len(content) + line[len(content):])
+            visible.append(FENCE_MASK * len(content) + ending)
         else:
-            visible.append(line)
+            visible.append(line.group())
     return profile.todo.finditer("".join(visible), start)
 
 

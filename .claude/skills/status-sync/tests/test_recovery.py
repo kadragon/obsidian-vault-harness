@@ -139,6 +139,33 @@ def test_todo_examples_inside_code_fences_do_not_count(tmp_path, monkeypatch, fe
     assert "Example" not in info["todo_excerpt"]
 
 
+@pytest.mark.parametrize("fence_example", ["<!--\n```\n-->\n", "Text\x85```\n"])
+def test_todo_in_real_section_after_literal_fence_marker(tmp_path, monkeypatch, fence_example):
+    monkeypatch.setattr(apply, "VAULT", tmp_path)
+    monkeypatch.setattr(scan, "VAULT", tmp_path)
+    target = note(tmp_path, "note.md")
+    original = (
+        "---\nstatus: open\n---\n## 할 일\n- [x] Done\n"
+        f"## 처리 결과\nRecorded\n{fence_example}## 할일\n- [ ] Follow up\n"
+    ).encode("utf-8")
+    target.write_bytes(original)
+    assert scan.bucket(scan.classify(target, scan.AREAS)) == "keep_open"
+    assert apply.cmd_close(["10_Areas/note.md"]) == 1
+    assert target.read_bytes() == original
+
+
+def test_empty_level_two_heading_ends_todo_section(tmp_path, monkeypatch):
+    monkeypatch.setattr(scan, "VAULT", tmp_path)
+    target = note(tmp_path, "note.md")
+    target.write_text(
+        "---\nstatus: open\n---\n## 할 일\n\n##\n- [x] Reference\n## 처리 결과\nRecorded\n",
+        encoding="utf-8",
+    )
+    info = scan.classify(target, scan.AREAS)
+    assert info["todo_done"] == 0
+    assert scan.bucket(info) == "review"
+
+
 @pytest.mark.parametrize(
     ("folder", "heading", "quote", "newline"),
     [
