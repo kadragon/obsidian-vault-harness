@@ -299,8 +299,8 @@ python3 .claude/lib/tests/test_vault_lint.py
 
 ### Review preflight sees `main` as both base and feature branch
 
-A PR requires a separate head branch. Run `task-new --tree` or `task-next --tree`
-when starting a harness change. These workflows pin the remote base and open a
+A PR requires a separate head branch. Start a harness change with `/task-next <request> --tree`
+(Codex: `$task-next <request> --tree`). This pins the remote base and opens a
 linked worktree. Harness PR verification runs the tests and skill documentation
 checks in `.github/workflows/tests.yml`.
 
