@@ -16,6 +16,8 @@
 # 사용:
 #   (훅) stdin JSON {"tool_input":{"file_path":...}}
 #   python3 .claude/hooks/check-skill-doc.py --sweep [vault_root]   # 전수, 발견 시 exit 1
+from __future__ import annotations
+
 import pathlib
 import re
 import sys
@@ -35,7 +37,7 @@ TOKEN_PAT = re.compile(
 )
 BROKEN_SNIPPET_PAT = re.compile(r'(=\s*"$|^"\.join)')
 INLINE_CODE_PAT = re.compile(r"`([^`]+)`")
-REF_PATH_PAT = re.compile(r"(?<![\w./-])((?:references|scripts)/[\w.\-/]+\.(?:md|py))(?![\w./-])")
+REF_PATH_PAT = re.compile(r"(?<![\w./-])((?:references|scripts)/[\w.\-/]+\.(?:md|py))(?![\w./*-])")
 SKILL_NAME_PAT = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
@@ -113,7 +115,7 @@ def sweep(root: pathlib.Path) -> int:
         hits = lint_doc(p)
         if hits:
             total += len(hits)
-            print(f"{p.relative_to(root)}")
+            print(p.relative_to(root).as_posix())
             for h in hits:
                 print(f"  {h}")
     print(f"\n{total} finding(s)")
@@ -137,6 +139,7 @@ def check(fp, tool_name=None):
 
 def main() -> int:
     if len(sys.argv) > 1 and sys.argv[1] == "--sweep":
+        sys.stdout.reconfigure(encoding="utf-8")
         root = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else ".").resolve()
         return sweep(root)
     return run_standalone(check)

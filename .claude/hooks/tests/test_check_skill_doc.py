@@ -19,7 +19,7 @@ SKILL_MD = """# demo
 정상 참조: `references/guide.md`, 실행: `scripts/run.py --json`.
 옮긴 참조: `references/old-guide.md`
 다른 스킬: `other-skill` → `references/shared.md`
-자리표시자: `references/{name}.md`, `scripts/*.py`, 밖으로: `references/../../x.md`
+자리표시자: `references/{name}.md`, `scripts/*.py`, `scripts/old.py*`, 밖으로: `references/../../x.md`
 
 ```bash
 python3 references/old-guide.md `scripts/gone.py`
