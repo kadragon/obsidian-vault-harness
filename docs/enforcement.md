@@ -186,6 +186,7 @@ tools: Bash, Read, Write, Edit, Glob, Grep, Skill, WebFetch, WebSearch, ToolSear
 | token | `실측`, `이 머신`, `이 환경`, `(YYYY-MM-DD 확립\|개정\|…)` 등 근거 서사·머신 종속 토큰 | 근거는 `docs/harness-log.md` §규칙 근거, 환경 판단은 스크립트 |
 | bold | 굵게 쌍 / 비어있지 않은 줄 > 35% | 표 셀 라벨·격줄 강조 제거 |
 | snippet | 코드 펜스 안 `= "` 로 끝나는 줄, `".join` 으로 시작하는 줄 (`"\n"`이 실제 개행으로 깨진 흔적) | 이스케이프 복원 |
+| ref | 펜스 밖 인라인 코드의 `references/*.md`·`scripts/*.py`가 스킬 폴더에 없음. 같은 줄에 `다른-스킬` 이름이 있으면 그 스킬 폴더도 찾고, `..`·자리표시자·글롭은 따라가지 않는다 | 옮기거나 바꾼 경로를 고친다 (파일 존재만 확인 — 지침 내용은 검사하지 않음) |
 
 전수 점검: `python3 .claude/hooks/check-skill-doc.py --sweep .` (발견 시 exit 1).
 

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [done] [HARNESS] Flag missing `references/` and `scripts/` paths in skill docs (2026-12-10) → docs/enforcement.md
 - [done] [FEAT] Keep yearless official-document references out of related-note matches (#47) (2026-12-03) → docs/conventions.md
 - [done] [HARNESS] Pilot concise notes and related-note candidates (2026-12-03) → docs/conventions.md
 - [done] [PLAN] Move the work queue from backlog.md to GitHub issues (#48–#55); file the vault path-classifier architecture work as #56–#58 (2026-12-03)
