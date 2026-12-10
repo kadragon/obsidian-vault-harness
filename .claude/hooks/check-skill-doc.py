@@ -10,10 +10,14 @@
 #   token    근거 서사·머신 종속 토큰 (`실측`, `이 머신`, `(YYYY-MM-DD 확립|개정)` 등)
 #   bold     굵게 쌍 수 / 비어있지 않은 줄 수 > BOLD_RATIO
 #   snippet  코드 펜스 안에서 `"\n"`이 실제 개행으로 깨진 흔적 (`= "` 로 끝나는 줄, `".join` 으로 시작하는 줄)
+#   ref      펜스 밖 인라인 코드의 `references/*.md`·`scripts/*.py`가 스킬 폴더에 없음
+#            (같은 줄에 `다른-스킬` 이름이 있으면 그 스킬 폴더도 찾는다. `..`·자리표시자는 따라가지 않는다)
 #
 # 사용:
 #   (훅) stdin JSON {"tool_input":{"file_path":...}}
 #   python3 .claude/hooks/check-skill-doc.py --sweep [vault_root]   # 전수, 발견 시 exit 1
+from __future__ import annotations
+
 import pathlib
 import re
 import sys
@@ -32,12 +36,36 @@ TOKEN_PAT = re.compile(
     r"\d{4}-\d{2}-\d{2}\s*(실측|이 지시로)"
 )
 BROKEN_SNIPPET_PAT = re.compile(r'(=\s*"$|^"\.join)')
+INLINE_CODE_PAT = re.compile(r"`([^`]+)`")
+REF_PATH_PAT = re.compile(r"(?<![\w./-])((?:references|scripts)/[\w.\-/]+\.(?:md|py))(?![\w./*-])")
+SKILL_NAME_PAT = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
 def is_skill_doc(path: pathlib.Path) -> bool:
     resolved = VaultPath(path.resolve())
     return (resolved.is_markdown and bool(resolved.parts_after(".claude", "skills"))
             and not resolved.parts_after(".pytest_cache"))
+
+
+def skill_dir(path: pathlib.Path) -> pathlib.Path | None:
+    for parent in path.resolve().parents:
+        if parent.parent.name == "skills" and parent.parent.parent.name == ".claude":
+            return parent
+    return None
+
+
+def missing_refs(line: str, own: pathlib.Path) -> list[str]:
+    spans = INLINE_CODE_PAT.findall(line)
+    roots = [own] + [own.parent / s for s in spans
+                     if SKILL_NAME_PAT.fullmatch(s) and s != own.name and (own.parent / s).is_dir()]
+    missing = []
+    for span in spans:
+        for ref in REF_PATH_PAT.findall(span):
+            if ".." in ref.split("/"):
+                continue
+            if not any((root / ref).is_file() for root in roots):
+                missing.append(ref)
+    return missing
 
 
 def lint_doc(path: pathlib.Path) -> list[str]:
@@ -60,6 +88,7 @@ def lint_doc(path: pathlib.Path) -> list[str]:
             f"{BOLD_RATIO:.0%} — 표 셀 라벨·격줄 강조 제거"
         )
 
+    own = skill_dir(path)
     in_fence = False
     for i, ln in enumerate(lines, 1):
         if ln.lstrip().startswith("```"):
@@ -72,6 +101,9 @@ def lint_doc(path: pathlib.Path) -> list[str]:
         m = TOKEN_PAT.search(ln)
         if m:
             hits.append(f"token L{i}: `{m.group(0)}` — 근거·환경 사실은 docs/harness-log.md 또는 스크립트로")
+        if own is not None:
+            for ref in missing_refs(ln, own):
+                hits.append(f"ref L{i}: → {ref} 없음 ({own.name}/ 기준) — 옮기거나 바꾼 경로를 고쳐라")
     return hits
 
 
@@ -83,7 +115,7 @@ def sweep(root: pathlib.Path) -> int:
         hits = lint_doc(p)
         if hits:
             total += len(hits)
-            print(f"{p.relative_to(root)}")
+            print(p.relative_to(root).as_posix())
             for h in hits:
                 print(f"  {h}")
     print(f"\n{total} finding(s)")
@@ -107,6 +139,7 @@ def check(fp, tool_name=None):
 
 def main() -> int:
     if len(sys.argv) > 1 and sys.argv[1] == "--sweep":
+        sys.stdout.reconfigure(encoding="utf-8")
         root = pathlib.Path(sys.argv[2] if len(sys.argv) > 2 else ".").resolve()
         return sweep(root)
     return run_standalone(check)
