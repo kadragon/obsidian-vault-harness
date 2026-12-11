@@ -21,6 +21,25 @@ Syncthing으로 다중 기기 동기화. OS별 경로:
 
 ## Common Operations
 
+### Vault Lookup
+
+Use the official [Obsidian CLI](https://obsidian.md/help/cli) with the [`obsidian-cli` skill](https://github.com/obsidianmd/obsidian-skills). In Claude Code, invoke `obsidian:obsidian-cli` when available.
+
+Check that the desktop app and the target vault are already open before calling the CLI. A CLI invocation can launch the app. If the command is unavailable, times out, targets the wrong vault, or returns an error, use the fallback below. Set a finite tool timeout and check the returned text because the CLI can report errors with exit status 0.
+
+Run `obsidian help <command>` for the installed options. Put `vault=<name-or-id>` first to select the intended open vault explicitly, especially from a Git worktree. Use a vault-relative `path=` for an exact note.
+
+```bash
+obsidian vault="$vault" search query="$query" path="$folder" format=json
+obsidian vault="$vault" search:context query="$query" path="$folder"
+obsidian vault="$vault" read path="$note"
+obsidian vault="$vault" backlinks path="$note"
+obsidian vault="$vault" tags counts sort=count
+obsidian vault="$vault" properties path="$note"
+```
+
+For an empty search, including `No matches found.` with `format=json`, refine the query or consult `_Wiki/index.md` and the domain MOC using the same CLI read path. For a failed or unavailable lookup, run `rg --no-ignore -g '*.md' -l -F -- "$term" "$folder"` from the actual vault root. Use `-n` in place of `-l` for matching lines or `rg --files --no-ignore` for filename discovery. Read known paths directly during fallback. Keep the fallback within the requested note folders. The vault's Git ignore rules can hide untracked notes from plain `rg`.
+
 ### Process Inbox
 
 ```text

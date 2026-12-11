@@ -34,12 +34,12 @@ Analyze 통합학사시스템 errors and produce a structured incident note.
 
 ### Step 2: 유사 인시던트 검색
 
-다음 순서로 검색한다 (`**` glob으로 상반기/하반기 하위 폴더 포함):
+다음 순서로 검색한다. `docs/runbook.md` → Vault Lookup을 적용하고 상반기·하반기 하위 폴더를 포함한다.
 
-1. **프로시저명으로 정확 매칭**: `14_Changes/incident/` 하위에서 동일 프로시저명 `rg --no-ignore`
-2. **메뉴 코드로 정확 매칭**: 7자리 메뉴 코드로 `rg --no-ignore`
-3. **에러 타입 검색**: Exception 클래스명·ORA 코드로 `rg --no-ignore`
-4. **Archive 확장**: `90_Archive/` 하위에서 동일 업무 영역 Grep
+1. `14_Changes/incident/` 하위에서 동일 프로시저명 검색
+2. 7자리 메뉴 코드로 검색
+3. Exception 클래스명·ORA 코드로 검색
+4. `90_Archive/` 하위에서 동일 업무 영역 검색
 
 검색 결과가 있으면 과거 해결 방안을 참조하여 진단에 활용한다.
 
@@ -115,7 +115,7 @@ python3 .claude/lib/related_notes.py - --vault . --domain "<도메인>" < "<검�
 1. **log.md append**: `- {오늘날짜} #incident [[{노트 경로}]] — {도메인} 생성`
 2. **MOC 확인**: `_Wiki/topics/{도메인}-운영-MOC.md` 존재 여부 점검
    - 존재 → **양방향**: MOC `## 반복 인시던트 패턴`에 wikilink append + 이 노트 `## 관련 문서`에 `- 운영 MOC: [[{도메인}-운영-MOC]]` 역링크 추가 (관련 노트 세 건 한도에 포함, contracts.md MOC 갱신 조건)
-   - 없음 → 동일 도메인 인시던트 수 `rg --no-ignore -l "{도메인}" 14_Changes/incident`로 카운트 → 3건+ 이면 "운영 MOC 생성을 권장합니다" 보고
+   - 없음 → Vault Lookup으로 `14_Changes/incident`에서 동일 도메인 인시던트 노트를 세고 3건 이상이면 "운영 MOC 생성을 권장합니다" 보고
 
 ### Step 6: 보고
 

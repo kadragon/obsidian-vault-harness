@@ -128,7 +128,7 @@ Output: `hookSpecificOutput.additionalContext` JSON — same format as `check-to
 
 ### Retired: `qmd-update.sh` — 2026-11-17
 
-qmd removed from the harness: 5 calls in 63 sessions (2026-10-19~11-17), and the hook had silently not refreshed the index for 26 days (`flock` absent in Git Bash, output discarded). Vault search is `rg --no-ignore` → `_Wiki/index.md`/MOC.
+qmd was removed from the harness after 5 calls in 63 sessions (2026-10-19~11-17) and a 26-day indexing gap (`flock` was absent in Git Bash and the hook discarded output). The [Vault Lookup runbook](runbook.md#vault-lookup) documents the current search order.
 
 ### Retired: `hookify.tag-validator.local.md` (agent delegation) — 2026-07-24
 
