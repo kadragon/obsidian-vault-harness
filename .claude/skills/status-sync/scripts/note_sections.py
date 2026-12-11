@@ -83,6 +83,8 @@ class Profile:
     _context: re.Pattern
     _result: re.Pattern
     _todo_fallback: re.Pattern | None = None
+    # Read as tasks beside `_todo`, but never chosen for task insertion.
+    _todo_alias: re.Pattern | None = None
 
 
 AREAS = Profile(
@@ -91,6 +93,8 @@ AREAS = Profile(
     _todo=_section_pattern(rf"할{HSPACE}*일"),
     _context=_section_re("현황"),
     _result=_section_re("처리 결과"),
+    # docs/enforcement.md: `해결 방안` (often `## 🛠 해결 방안`) is an accepted 할 일 alias.
+    _todo_alias=_section_re_any(rf"해결{HSPACE}*방안"),
 )
 CHANGES = Profile(
     name="changes",
@@ -192,6 +196,11 @@ def _todo_sections(
     matches = list(profile._todo.finditer(visible, start))
     if not matches and legacy and profile._todo_fallback is not None:
         matches = list(profile._todo_fallback.finditer(visible, start))
+    if legacy and profile._todo_alias is not None:
+        matches = sorted(
+            matches + list(profile._todo_alias.finditer(visible, start)),
+            key=lambda match: match.start(),
+        )
     return [
         TodoSection(match.start(1), match.end(1), match.group(1), text) for match in matches
     ]
