@@ -134,7 +134,7 @@ class TodoSection:
 
 
 def visible_markdown(text: str, start: int = 0, *, keep_code: bool = False) -> str:
-    """Mask non-prose while keeping source offsets and optionally code contents."""
+    """Mask comments and, unless requested, fenced code while keeping source offsets."""
     visible = [text[:start]]
     delimiter = ""
     comment = False
@@ -144,17 +144,14 @@ def visible_markdown(text: str, start: int = 0, *, keep_code: bool = False) -> s
         if delimiter:
             if fence and fence[1].startswith(delimiter) and not fence[2].strip():
                 delimiter = ""
-            elif keep_code:
-                visible.append(line.group())
-                continue
-            visible.append(FENCE_MASK * len(content) + ending)
+            visible.append(line.group() if keep_code else FENCE_MASK * len(content) + ending)
         elif comment or COMMENT_START.match(content):
             hidden, closer, suffix = content.partition("-->")
             visible.append(FENCE_MASK * (len(hidden) + len(closer)) + suffix + ending)
             comment = not closer
         elif fence and (fence[1][0] == "~" or "`" not in fence[2]):
             delimiter = fence[1]
-            visible.append(FENCE_MASK * len(content) + ending)
+            visible.append(line.group() if keep_code else FENCE_MASK * len(content) + ending)
         else:
             visible.append(line.group())
     return "".join(visible)
@@ -183,7 +180,7 @@ def review_sections(profile: Profile, body: str) -> tuple[str, bool]:
     context = ""
     if match:
         start, end = match.span(1)
-        context = body[start:end].strip()
+        context = visible_markdown(body[start:end], keep_code=True).replace(FENCE_MASK, "").strip()
 
     for result in profile._result.finditer(visible):
         start, end = result.span(1)

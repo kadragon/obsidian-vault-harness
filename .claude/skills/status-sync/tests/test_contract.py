@@ -263,7 +263,9 @@ with tempfile.TemporaryDirectory() as d:
         "---\nstatus: open\n---\n"
         "```md\n## 현황\n펜스 안의 예제\n```\n"
         "<!--\n## 현황\n템플릿 주석\n-->\n"
-        f"## 현황\n{context}\n## 할 일\n- [x] 확인\n",
+        f"## 현황\n{context}\n"
+        "<!--\n## 숨은 예제\n담당자 회신 대기\n-->\n"
+        "## 할 일\n- [x] 확인\n",
         encoding="utf-8",
     )
     bundle = root / "review.jsonl"
