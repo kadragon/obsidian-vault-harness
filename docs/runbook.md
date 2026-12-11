@@ -23,22 +23,33 @@ Syncthing으로 다중 기기 동기화. OS별 경로:
 
 ### Vault Lookup
 
-Use the official [Obsidian CLI](https://obsidian.md/help/cli) with the [`obsidian-cli` skill](https://github.com/obsidianmd/obsidian-skills). In Claude Code, invoke `obsidian:obsidian-cli` when available.
+Find candidates from metadata first, then read only the notes you pick.
 
-Check that the desktop app and the target vault are already open before calling the CLI. A CLI invocation can launch the app. If the command is unavailable, times out, targets the wrong vault, or returns an error, use the fallback below. Set a finite tool timeout and check the returned text because the CLI can report errors with exit status 0.
+1. **Catalog** — one TSV row per note (path · type · status · `#업무/` tags · one-line summary). The cache refreshes itself on each call (changed files only), so Claude Code and Codex share it.
 
-Run `obsidian help <command>` for the installed options. Put `vault=<name-or-id>` first to select the intended open vault explicitly, especially from a Git worktree. Use a vault-relative `path=` for an exact note.
+   ```bash
+   python3 .claude/lib/catalog.py search 수강신청 CSP              # terms are ANDed
+   python3 .claude/lib/catalog.py search 졸업 --status open --type work
+   python3 .claude/lib/catalog.py search 오류 --path 14_Changes/incident --archive
+   ```
 
-```bash
-obsidian vault="$vault" search query="$query" path="$folder" format=json
-obsidian vault="$vault" search:context query="$query" path="$folder"
-obsidian vault="$vault" read path="$note"
-obsidian vault="$vault" backlinks path="$note"
-obsidian vault="$vault" tags counts sort=count
-obsidian vault="$vault" properties path="$note"
-```
+   `90_Archive/` is excluded unless `--archive` is given or `--path` starts with it. Exit 1 means no match.
 
-For an empty search, including `No matches found.` with `format=json`, refine the query or consult `_Wiki/index.md` and the domain MOC using the same CLI read path. For a failed or unavailable lookup, run `rg --no-ignore -g '*.md' -l -F -- "$term" "$folder"` from the actual vault root. Use `-n` in place of `-l` for matching lines or `rg --files --no-ignore` for filename discovery. Read known paths directly during fallback. Keep the fallback within the requested note folders. The vault's Git ignore rules can hide untracked notes from plain `rg`.
+2. **Open tasks** — `python3 .claude/lib/todo.py` lists overdue plus next-7-day tasks (📅 due, ⏳ scheduled). Use `--days N`, `--path <folder>`, `--undated` or `--all`. This replaces reading `_Wiki/대시보드.md`, which is dataviewjs and renders only in Obsidian.
+
+3. **Body text** — use Grep/Glob (ripgrep) directly. `.ignore` re-includes notes that `.gitignore` hides and leaves out `90_Archive/`, `.obsidian/`, `.trash/` and `.stversions/`; pass `90_Archive` as the search path to include it. `--no-ignore` is no longer needed. The official [Obsidian CLI](https://obsidian.md/help/cli) (`obsidian:obsidian-cli` skill) adds backlinks, properties and `search:context` when the app and vault are open:
+
+   ```bash
+   obsidian vault="$vault" search:context query="$query" path="$folder"
+   obsidian vault="$vault" backlinks path="$note"
+   obsidian vault="$vault" properties path="$note"
+   ```
+
+   Check that the app and target vault are open first (a CLI call can launch the app), set a finite timeout, and check the returned text because the CLI can report errors with exit status 0.
+
+4. **Topic context** — `_Wiki/index.md` and the domain MOC. `_Wiki/log.md` holds only the current month; earlier months are in `_Wiki/log/log-YYYY-MM.md`. Search the log with `rg '^## \[2026-11' _Wiki/log` instead of reading it whole.
+
+Read a long note by section (`rg -n '^## ' <note>`, then the line range) instead of the whole file.
 
 ### Process Inbox
 

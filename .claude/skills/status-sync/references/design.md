@@ -22,21 +22,28 @@
 explicit deadline; the value must be a valid calendar date, and weekend dates are
 preserved. Existing task dates are never normalized by status-sync.
 
-## 알려진 한계 — 구식 14_Changes 템플릿 발췌 실패 (2026-07-10 확인)
+## 구식 14_Changes 인시던트 템플릿 (2026-07-10 확인, 2026-12-12 해결)
 
 `14_Changes/incident/` 초기 노트 일부는 현재 템플릿(`## 발생 정보` / `## 할 일` /
 `## 처리 결과`)이 아니라 더 오래된 변형을 쓴다:
 
-- 컨텍스트 헤딩이 `## 발생일 / 사용자` — `context` 정규식(`수정\s*사유|발생\s*정보`)에
-  안 걸림.
-- 할 일·결과가 `## 처리 방안` 한 섹션에 합쳐져 있음 — `todo` 정규식(`할\s*일|Todo`)에는
-  안 걸리고 `result` 정규식(`처리\s*결과|처리\s*방안|주요\s*코드`)에만 걸림.
+- 컨텍스트 헤딩이 `## 발생일 / 사용자`(또는 `## 🛠 오류 발생일 / 🙋‍♂️ 사용자`).
+- 할 일·결과가 `## 처리 방안` 한 섹션에 합쳐져 있음 — 체크박스가 할 일, 그 밖의 줄(하위
+  불릿 등)이 결과.
 
-결과: `status_excerpt`/`todo_excerpt` 둘 다 빈 문자열로 review 번들에 들어가고,
-`status-judge`는 근거 없이 KEEP("발췌 부족")을 반환한다 — 이때 여러 건이 동시에 빈
-발췌면 judge가 TSV 줄을 잘못된 경로에 대입하는 사고도 관찰됨(경로 중복·판정 누락).
+예전에는 두 발췌가 모두 빈 문자열로 review 번들에 들어가 `status-judge`가 근거 없이
+KEEP을 반환했고, 여러 건이 동시에 비면 TSV 줄을 잘못된 경로에 대입하는 사고(경로 중복·
+판정 누락)도 있었다.
 
-해결하려면 `todo` 정규식에 `처리\s*방안` 별칭을 추가해야 하지만, `result` 정규식과
-겹치면 같은 섹션이 todo/result 양쪽에서 이중 매치된다 — 프로파일 재설계 필요, 이번
-세션에서는 미적용. 당장은: review 번들에서 `status_excerpt`와 `todo_excerpt`가 **둘 다
-빈 항목**은 judge 결과를 신뢰하지 말고 원본 노트를 직접 Read해서 검증할 것.
+현재 처리(`scripts/note_sections.py`의 `CHANGES` 프로파일):
+
+- `context` 정규식이 `발생일 / …` 헤딩도 받는다.
+- `_todo_fallback`(`처리 방안`)는 노트에 `할 일`/`Todo` 섹션이 **없을 때만** 할 일 섹션으로
+  읽는다 — 현재 템플릿 노트의 판정은 그대로다.
+- 같은 섹션이 할 일과 결과를 겸하면 결과 판정(`result_filled`)은 체크박스 줄과 그
+  아래 들여쓴 줄(하위 불릿·메모)을 빼고, 들여쓰지 않은 일반 줄만 본다. 체크박스만 있는
+  노트는 결과가 없는 것으로 보고 review로 보낸다 — 들여쓴 메모가 "회신 대기"일 수 있다.
+- `add-todo`(`first_task_section`)는 `처리 방안`에 쓰지 않는다 — 결과가 섞인 섹션이라
+  새 할 일이 결과 뒤에 붙는다. 대체 섹션은 읽기 전용이다.
+
+회귀 테스트: `tests/test_contract.py`의 legacy incident 블록(review 번들 진입점).

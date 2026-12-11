@@ -16,6 +16,7 @@ from vault_path import HOOK_SKIP, VaultPath, filesystem_path
 CONCISE_MARKER = "<!-- concise-note -->"
 FRONTMATTER_RE = re.compile(r"\A(?:\ufeff)?---[ \t]*\n(.*?)\n---[ \t]*(?:\n|$)", re.DOTALL)
 SUMMARY_RE = re.compile(r"^>\s*\[!\w+\][+-]?\s+(한 줄 요약|개선 요약|인시던트 요약)\s*$")
+ABSTRACT_RE = re.compile(r"^>\s*\[!abstract\]")
 HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(?:[\W_]*)(.+?)\s*$")
 LIST_RE = re.compile(r"^\s*(?:[-+*]|\d+[.)])(?:[ \t]+|$)")
 FENCE_RE = re.compile(r"^\s*(?:>\s*)*(`{3,}|~{3,})(.*)$")
@@ -45,6 +46,9 @@ ATTACHMENT_EXT = {
     "pdf", "hwp", "hwpx", "doc", "docx", "xls", "xlsx", "ppt", "pptx",
     "csv", "txt", "zip", "mp4", "mov", "mp3", "wav", "excalidraw",
 }
+# Bases(.base) 임베드도 허용 (2026-12-11 사용자 결정): 노트 본문을 끌어오는 게 아니라
+# 쿼리 결과 표를 보여 주므로 노트-임베드 금지 근거(중복 표시·노후화)와 무관하다.
+EMBED_ALLOWED_EXT = ATTACHMENT_EXT | {"base"}
 VALID_STATUS = {"open", "in-progress", "hold", "closed", "active"}
 
 # `10_Areas/과업심의/`의 **심의 서식** 판별 (2026-08-02 사용자 결정).
@@ -228,11 +232,11 @@ def check(file_path, text, skip=None):
     for raw_target in re.findall(r'!\[\[([^\]]+)\]\]', text_no_code):
         target = raw_target.split("|")[0].split("#")[0].strip()
         ext = target.rsplit(".", 1)[-1].lower() if "." in target else ""
-        if ext in ATTACHMENT_EXT:
+        if ext in EMBED_ALLOWED_EXT:
             continue
         violations.append(
             f"![[{target}]] 노트 embed 사용 — 명시적 요청 없으면 노트 embed 금지, "
-            "plain [[...]] 링크 사용 (GP#2 · 첨부 파일 임베드는 예외)")
+            "plain [[...]] 링크 사용 (GP#2 · 첨부 파일·.base 임베드는 예외)")
         break
 
     # Check 1b: empty wikilink placeholder — template's `- [[ ]]` left unfilled
@@ -353,6 +357,19 @@ def check(file_path, text, skip=None):
             violations.append(
                 "#업무/ 구체 태그 없음 — `## 관련`에 `#업무/{영역}/{하위영역}/{메뉴명}` 형태로, "
                 "중괄호를 실제 값으로 채워 작성 (docs/eval-criteria.md 기준 2: 태그 전무는 1점)")
+
+    # Check 7: 요약 callout 존재 (2026-12-11 사용자 결정)
+    #   `catalog.py`가 노트를 열지 않고 고르게 하는 한 줄 요약의 원천이다. 템플릿 요약 제목
+    #   (SUMMARY_RE) 또는 `[!abstract]` callout이면 통과한다. 업무사안 본체와 14_Changes 변경 노트만 본다.
+    #   측정: 업무사안 본체·변경 노트 585/800 보유, 2026-11 이후 작성분 416/416 보유.
+    if (not is_simui_form and note_type != "index"
+            and ((path.is_area_body and note_type == "work")
+                 or (path.change_kinds and note_type == "change"))):
+        if not any(SUMMARY_RE.match(line) or ABSTRACT_RE.match(line)
+                   for line in text_no_code.splitlines()):
+            violations.append(
+                "요약 callout 없음 — 템플릿의 '> [!abstract] 한 줄 요약'(개선: '개선 요약', "
+                "인시던트: '> [!danger] 인시던트 요약')과 1~2문장 요약을 넣을 것 (catalog.py 검색 원천)")
 
     if note_type in ("work", "change") and not is_simui_form and CONCISE_MARKER in text:
         framing = FRONTMATTER_RE.match(text.replace("\r\n", "\n"))

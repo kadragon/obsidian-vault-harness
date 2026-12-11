@@ -59,7 +59,8 @@ ORPHAN_SCOPE = ("_Wiki/", "_Sources/", "12_Projects/", "11_Routines/", "20_Train
 # orphan 예외: `_Wiki/entities/`는 이름으로 조회하는 인물·조직 사전이라 inbound 링크가
 #   없는 게 다수 관행이다 (실측 2026-08-25: people 77건 중 48건 orphan = 62%).
 #   기계화하면 다수가 오탐 — `check-template.py`가 과업심의 서식에서 겪은 것과 같은 실패.
-ORPHAN_EXCEPT = ("_Wiki/entities/",)
+#   `_Wiki/log/`는 `wiki_log.py rotate`가 만드는 월별 로그 보관본이라 링크로 찾지 않는다.
+ORPHAN_EXCEPT = ("_Wiki/entities/", "_Wiki/log/")
 
 CHECKS = ("deadlink", "ambiguous", "orphan", "template", "tag", "due-date", "folder")
 # opt-in 검사 — 기본 실행에서 뺀다. 계약(`_Wiki/contracts.md` → Operational MOC 역방향)이

@@ -17,16 +17,12 @@ Obsidian 볼트의 구조와 내용을 깊이 이해하고 관련 정보를 찾�
 
 ## 도구 우선순위
 
-공식 `obsidian-cli` 스킬(`obsidian:obsidian-cli`)과 `docs/runbook.md` → Vault Lookup을 따른다. 아래 명령은 `obsidian vault="<열린 볼트 이름 또는 ID>"` 뒤에 붙인다. `obsidian help <command>`로 옵션을 확인하고, 검색 결과의 정확한 경로를 후속 `path=` 인자로 쓴다.
+`docs/runbook.md` → Vault Lookup 순서를 따른다.
 
-| 조회 유형 | CLI 명령 |
-|----------|----------|
-| 키워드·파일명 | `search query=<검색식> format=json` · 폴더를 좁힐 때 `path=<폴더>` 사용 |
-| 정확한 구문·일치 문맥 | `search:context query=<따옴표로 감싼 리터럴>` |
-| 태그·빈도 | 검색식 `tag:#업무/<도메인>` 또는 `tags counts sort=count` |
-| 백링크·프로퍼티·원문 | `backlinks path=<노트>`, `properties path=<노트>`, `read path=<노트>` |
-
-앱이나 대상 볼트가 닫혔거나 CLI를 사용할 수 없거나 조회가 실패하면 런북의 `rg --no-ignore` 폴백으로 전환한다. 백링크와 태그는 이 경우 위키링크·태그 문자열로 후보를 찾고 원문에서 확인한다. 정상 응답이 0건이면 CLI에서 검색어와 범위를 조정하거나 `_Wiki/index.md`·도메인 MOC를 읽는다.
+1. 후보 고르기: `python3 .claude/lib/catalog.py search <키워드> [--path <폴더>] [--type ...] [--status ...]`. 과거 사례는 `--archive`를 붙인다.
+2. 본문 문구·빈도: Grep(`rg`)으로 고른 폴더만 찾는다. 노트는 `.ignore` 덕분에 `--no-ignore` 없이 검색된다.
+3. 백링크·프로퍼티가 필요하고 앱이 열려 있으면 공식 `obsidian-cli` 스킬(`backlinks`·`properties`·`search:context`)을 쓴다. 앱이 닫혀 있으면 위키링크·태그 문자열을 Grep으로 찾는다.
+4. 후보를 다 찾았으면 고른 노트의 필요한 섹션만 읽는다.
 
 ## 탐색 상한
 

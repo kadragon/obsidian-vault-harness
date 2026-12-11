@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -83,6 +82,7 @@ class Profile:
     _todo: re.Pattern    # todo section
     _context: re.Pattern
     _result: re.Pattern
+    _todo_fallback: re.Pattern | None = None
 
 
 AREAS = Profile(
@@ -96,8 +96,11 @@ CHANGES = Profile(
     name="changes",
     folder="14_Changes",
     _todo=_section_re_any(rf"할{HSPACE}*일|Todo"),
-    _context=_section_re_any(rf"수정{HSPACE}*사유|발생{HSPACE}*정보"),
+    _context=_section_re_any(
+        rf"수정{HSPACE}*사유|발생{HSPACE}*정보|(?:오류{HSPACE}*)?발생일{HSPACE}*/[^\r\n]*"
+    ),
     _result=_section_re_any(rf"처리{HSPACE}*결과|처리{HSPACE}*방안|주요{HSPACE}*코드"),
+    _todo_fallback=_section_re_any(rf"처리{HSPACE}*방안"),
 )
 PROFILES = [AREAS, CHANGES]
 
@@ -184,15 +187,26 @@ def _visible_markdown(text: str, start: int = 0, *, keep_code: bool = False) -> 
 
 
 def _todo_sections(
-    profile: Profile, text: str, visible: str, start: int = 0,
-) -> Iterator[TodoSection]:
-    for match in profile._todo.finditer(visible, start):
-        body_start, body_end = match.span(1)
-        yield TodoSection(body_start, body_end, match.group(1), text)
+    profile: Profile, text: str, visible: str, start: int = 0, *, legacy: bool = True,
+) -> list[TodoSection]:
+    matches = list(profile._todo.finditer(visible, start))
+    if not matches and legacy and profile._todo_fallback is not None:
+        matches = list(profile._todo_fallback.finditer(visible, start))
+    return [
+        TodoSection(match.start(1), match.end(1), match.group(1), text) for match in matches
+    ]
 
 
-def _has_result_text(section: str) -> bool:
+def _has_result_text(section: str, *, skip_tasks: bool = False) -> bool:
+    in_task = False
     for line in _visible_markdown(section, keep_code=True).replace(FENCE_MASK, "").splitlines():
+        if skip_tasks:
+            if OPEN_BOX.match(line) or DONE_BOX.match(line):
+                in_task = True
+                continue
+            if in_task and (not line.strip() or line[0] in " \t"):
+                continue
+            in_task = False
         content = line.strip().lstrip(">").strip()
         if (content and content != "-" and not _CALLOUT_MARKER.match(content)
                 and not FENCE_LINE.fullmatch(content)):
@@ -200,7 +214,9 @@ def _has_result_text(section: str) -> bool:
     return False
 
 
-def _review_sections(profile: Profile, body: str, visible: str) -> tuple[str, bool]:
+def _review_sections(
+    profile: Profile, body: str, visible: str, task_starts: set[int],
+) -> tuple[str, bool]:
     match = profile._context.search(visible)
     context = ""
     if match:
@@ -209,7 +225,7 @@ def _review_sections(profile: Profile, body: str, visible: str) -> tuple[str, bo
 
     for result in profile._result.finditer(visible):
         start, end = result.span(1)
-        if _has_result_text(body[start:end]):
+        if _has_result_text(body[start:end], skip_tasks=start in task_starts):
             return context, True
     return context, False
 
@@ -232,22 +248,26 @@ class StatusNote:
         self.metadata = _frontmatter(text)
         self._body_start = self.metadata.body_start if self.metadata else 0
 
-    def _editable_tasks(self) -> Iterator[TodoSection]:
+    def _editable_tasks(self, *, legacy: bool = True) -> list[TodoSection]:
         visible = _visible_markdown(self._text, self._body_start)
-        return _todo_sections(self._profile, self._text, visible, self._body_start)
+        return _todo_sections(
+            self._profile, self._text, visible, self._body_start, legacy=legacy,
+        )
 
     def has_open_tasks(self) -> bool:
         return any(section.open_count for section in self._editable_tasks())
 
     def first_task_section(self) -> TodoSection | None:
-        return next(self._editable_tasks(), None)
+        return next(iter(self._editable_tasks(legacy=False)), None)
 
     def review_evidence(self) -> ReviewEvidence:
         # Scans recognize a leading BOM in the body. Edits match at source offsets.
         body = self._text[self._body_start:]
         visible = _visible_markdown(body)
-        tasks = tuple(_todo_sections(self._profile, body, visible))
-        context, result_filled = _review_sections(self._profile, body, visible)
+        tasks = _todo_sections(self._profile, body, visible)
+        context, result_filled = _review_sections(
+            self._profile, body, visible, {section.body_start for section in tasks},
+        )
         return ReviewEvidence(
             todo_open=sum(section.open_count for section in tasks),
             todo_done=sum(section.done_count for section in tasks),

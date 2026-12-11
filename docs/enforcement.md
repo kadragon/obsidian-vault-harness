@@ -245,8 +245,19 @@ tools: Bash, Read, Write, Edit, Glob, Grep, Skill, WebFetch, WebSearch, ToolSear
   - **"존재"가 아니라 "구체 태그"를 요구한다:** 원시 substring 검사(`#업무/`)는 템플릿 플레이스홀더 `#업무/{영역}/{하위영역}/{메뉴명}`과 인라인 코드 안의 예시 태그도 통과시켰다. `validate-tags.sh`는 중괄호 태그(`grep -v '[{}]'`)와 인라인 코드를 **제거한 뒤** 검사하므로 이 경우 양쪽 훅이 동시에 무음이었다 — 훅의 경고문 자체가 중괄호 형태를 예시하고 있어 현실적인 실패 경로다. 그래서 인라인 코드를 걷어내고 `#업무/(?![{\s])`로 판정한다.
   - `#부서/`는 검사하지 않는다: 실측 미보유 56/201(28%)로 관행이 아니어서 **선택 필드로 강등**했다(2026-08-02 사용자 결정). 있으면 `validate-tags.sh`가 형식을 보고, **부재는 위반도 감점도 아니다** — 평가자도 지적하지 않는다.
 - **Check 6 — change 노트 `system`·`date`·`screen_id` (`14_Changes/{incident,improvement}/`, `type: index` 제외):** `system`이 고정 어휘가 아니거나 없음, `date`가 `YYYY-MM-DD`가 아니거나 없음, `screen_id` 형식 위반, 파일명에서 읽은 값과 frontmatter 값 불일치 → warn (2026-11-21 신설). 파일명이 Bases·Dataview 필터 값과 어긋나면 둘 중 하나가 거짓이 되므로 일치까지 본다. 어휘·형식은 `change_naming.py`가 단일 원천이다.
+- **Check 7 — 요약 callout (업무사안 본체 `type: work` · `14_Changes/` change 노트, 심의 서식·`type: index` 제외):** 템플릿 요약 제목(`한 줄 요약`·`개선 요약`·`인시던트 요약`) 또는 `> [!abstract]` callout이 없으면 warn (2026-12-11 신설). `catalog.py`가 노트를 열지 않고 고르게 하는 한 줄 요약의 원천이다. 측정: 대상 585/800 보유, 2026-11 이후 작성분 416/416 보유 — 새 노트에서는 관행이고, 기존 214건은 lint에만 남는다(백필은 GP#1 승인 사항).
 
 Skips: `99_Template`, `docs`, `.claude`, `90_Archive`, `_Wiki`, `_Sources`, `01_Inbox`, `_work`, `backlog.md`, `tasks.md`, `AGENTS.md`, `CLAUDE.md`. Warning-only, exit 0.
+
+## 위키 로그 회전 — `wiki_log.py rotate` (2026-12-11)
+
+`settings.json` `SessionStart`에 `git-sync-check.py` 다음으로 등록. `_Wiki/log.md`에서 지난 달 섹션(`## [YYYY-MM-DD]`·`## YYYY-MM-DD` 제목 기준)을 `_Wiki/log/log-YYYY-MM.md`로 옮겨 라이브 로그를 현재 달로 유지한다. 쓰는 쪽은 그대로 `log.md`에 append한다. 전체 이력이 필요한 읽기(`reorg_archive.py find-closed`, `sync_log.py` 중복 판정)는 `wiki_log.log_files()`로 보관본까지 읽는다. status-sync 로그 잠금이 있으면 건너뛰고, 옮긴 것이 있을 때만 출력한다. Codex는 훅이 없으므로 다음 Claude 세션 시작 때 회전된다.
+
+## 검색 경로 — `.ignore`·`catalog.py`·`todo.py` (2026-12-11)
+
+- `.ignore`: `.gitignore`가 `*`로 전부 무시해 ripgrep 기반 Grep·Glob이 노트를 못 보던 문제를 푼다. ripgrep은 `.ignore`를 `.gitignore`보다 우선하므로 `*.md`·`*.base`를 다시 포함하고 `90_Archive/`·`.obsidian/`·`.trash/`·`.stversions/`·`.claude/.cache/`는 뺀다. git 추적에는 영향이 없다.
+- `.claude/lib/catalog.py`: 노트당 한 줄(경로·type·status·`#업무/` 태그·요약) 캐시를 `.claude/.cache/catalog.json`에 두고 호출마다 mtime·크기가 바뀐 파일만 다시 읽는다. 훅이 필요 없어 Codex도 같은 경로를 쓴다.
+- `.claude/lib/todo.py`: dataviewjs 대시보드 대신 Tasks 표식(📅·⏳)으로 열린 할 일을 바로 뽑는다.
 
 ## Folder Rules Hook
 

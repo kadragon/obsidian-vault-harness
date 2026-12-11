@@ -123,7 +123,7 @@ python3 .claude/skills/inbox-process/scripts/copy_verified.py copy \
 
 ### 5. 색인과 로그 갱신
 
-- `_Wiki/index.md`에 새 진입점이 필요하면 추가한다.
+- `_Wiki/index.md`에는 새 wiki 페이지(topics·refs·syntheses·entities)만 진입점으로 추가한다. source note는 등재하지 않는다 — `catalog.py`가 찾는다.
 - `_Wiki/log.md`에 `## [YYYY-MM-DD] ingest | 제목` 형식으로 기록한다.
 
 ### 6. 삭제 권고 (워커는 삭제하지 않음)
