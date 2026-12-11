@@ -1,0 +1,125 @@
+"""Recognize status-sync note sections while retaining source offsets."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+
+# Match physical line boundaries without splitting a CRLF pair.
+LINE_START = r"(?:\A|(?<=\n)|(?<=\r)(?!\n))"
+LINE_END = r"(?=\r|(?<!\r)\n|\Z)"
+HSPACE = r"[^\S\r\n]"
+LEVEL_TWO = rf"##{HSPACE}+"
+LEVEL_TWO_END = rf"##(?:{HSPACE}|{LINE_END})"
+OPEN_BOX = re.compile(r"^\s*>?\s*-\s*\[\s\]", re.MULTILINE)
+DONE_BOX = re.compile(r"^\s*>?\s*-\s*\[x\]", re.MULTILINE | re.IGNORECASE)
+FENCE_LINE = re.compile(r" {0,3}(`{3,}|~{3,})([^\r\n]*)")
+COMMENT_START = re.compile(r" {0,3}<!--")
+PHYSICAL_LINE = re.compile(r"([^\r\n]*)(\r\n?|\n|\Z)")
+FENCE_MASK = "\0"
+
+
+def _section_pattern(body_pat: str) -> re.Pattern:
+    return re.compile(
+        rf"(?:\A\ufeff|{LINE_START}){LEVEL_TWO}{body_pat}{HSPACE}*{LINE_END}"
+        rf"(.*?)(?={LINE_START}{LEVEL_TWO_END}|\Z)",
+        re.DOTALL,
+    )
+
+
+def _section_re(heading: str) -> re.Pattern:
+    esc = re.escape(heading).replace(r"\ ", rf"{HSPACE}+")
+    return _section_pattern(esc)
+
+
+def _section_re_any(body_pat: str) -> re.Pattern:
+    # Like `_section_re` but takes a raw regex body alternation and tolerates a
+    # leading emoji/symbol cluster (🏷 📡 🛠 ✔ ⚙ …). 14_Changes notes accumulated
+    # many heading variants across years (`할 일`/`🏷 Todo`, `처리 결과`/`🛠 주요
+    # 코드`/`✔ 처리 방안`); existing notes are immutable (GP#1) so the parser
+    # matches old and new forms alike.
+    return _section_pattern(rf"(?:[^\w\s]{HSPACE}*)*(?:{body_pat})")
+
+
+@dataclass(frozen=True)
+class Profile:
+    name: str           # label in output (not used by orchestrator)
+    folder: str          # folder to scan
+    _todo: re.Pattern    # todo section
+    context: re.Pattern # context excerpt for judge (현황 / 수정 사유)
+    result: re.Pattern  # result section (처리 결과 / 주요 코드)
+
+
+AREAS = Profile(
+    name="areas",
+    folder="10_Areas",
+    _todo=_section_pattern(rf"할{HSPACE}*일"),
+    context=_section_re("현황"),
+    result=_section_re("처리 결과"),
+)
+CHANGES = Profile(
+    name="changes",
+    folder="14_Changes",
+    _todo=_section_re_any(rf"할{HSPACE}*일|Todo"),
+    context=_section_re_any(rf"수정{HSPACE}*사유|발생{HSPACE}*정보"),
+    result=_section_re_any(rf"처리{HSPACE}*결과|처리{HSPACE}*방안|주요{HSPACE}*코드"),
+)
+PROFILES = [AREAS, CHANGES]
+
+
+def profile_for_path(path: Path, vault: Path) -> Profile:
+    for profile in PROFILES:
+        if path.is_relative_to(vault / profile.folder):
+            return profile
+    # Apply has also accepted notes outside the scanned folders. The changes
+    # profile includes both heading forms accepted there by the legacy writer.
+    return CHANGES
+
+
+@dataclass(frozen=True)
+class TodoSection:
+    body_start: int
+    body_end: int
+    _visible_text: str
+
+    def _checkbox_text(self) -> str:
+        return self._visible_text.replace("\r\n", "\n").replace("\r", "\n")
+
+    @property
+    def open_count(self) -> int:
+        return len(OPEN_BOX.findall(self._checkbox_text()))
+
+    @property
+    def done_count(self) -> int:
+        return len(DONE_BOX.findall(self._checkbox_text()))
+
+    @property
+    def excerpt(self) -> str:
+        return self._visible_text.replace(FENCE_MASK, "").strip()
+
+
+def todo_sections(profile: Profile, text: str, start: int = 0) -> Iterator[TodoSection]:
+    """Match real todo sections while retaining their offsets in the note."""
+    visible = [text[:start]]
+    delimiter = ""
+    comment = False
+    for line in PHYSICAL_LINE.finditer(text, start):
+        content, ending = line.groups()
+        fence = FENCE_LINE.fullmatch(content)
+        if delimiter:
+            visible.append(FENCE_MASK * len(content) + ending)
+            if fence and fence[1].startswith(delimiter) and not fence[2].strip():
+                delimiter = ""
+        elif comment or COMMENT_START.match(content):
+            visible.append(FENCE_MASK * len(content) + ending)
+            comment = "-->" not in content
+        elif fence and (fence[1][0] == "~" or "`" not in fence[2]):
+            delimiter = fence[1]
+            visible.append(FENCE_MASK * len(content) + ending)
+        else:
+            visible.append(line.group())
+    for match in profile._todo.finditer("".join(visible), start):
+        body_start, body_end = match.span(1)
+        yield TodoSection(body_start, body_end, match.group(1))

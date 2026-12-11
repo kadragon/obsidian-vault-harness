@@ -19,7 +19,7 @@ from datetime import date, datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from scan import LINE_END, LINE_START, OPEN_BOX, profile_for_path, todo_sections
+from note_sections import LINE_END, LINE_START, profile_for_path, todo_sections
 from windows_security import copy_file_security
 
 VAULT = Path(__file__).resolve().parents[4]
@@ -77,7 +77,7 @@ def close_note(path: Path) -> tuple[bool, str]:
     if not changed:
         return False, "status is not 'open'"
     todos = todo_sections(profile_for_path(path, VAULT), text, m.end())
-    if any(OPEN_BOX.search(NEWLINE.sub("\n", todo.group(1))) for todo in todos):
+    if any(section.open_count for section in todos):
         return False, "unchecked todo remains"
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     fm_new = MODIFIED_RE.sub(f"date modified: {now}", fm_new, count=1)
@@ -101,13 +101,13 @@ def add_todo(path: Path, todo: str, due: str | None = None) -> tuple[bool, str]:
     original = path.read_bytes()
     text = original.decode("utf-8")
     fm = FM_RE.match(text)
-    m = next(todo_sections(profile_for_path(path, VAULT), text, fm.end() if fm else 0), None)
-    if not m:
+    section = next(todo_sections(profile_for_path(path, VAULT), text, fm.end() if fm else 0), None)
+    if section is None:
         return False, "no '## 할 일' section"
     if due is not None and not _valid_date(due):
         return False, f"invalid due date: {due}"
     today = datetime.now().strftime("%Y-%m-%d")
-    section_body = text[m.start(1):m.end(1)]
+    section_body = text[section.body_start:section.body_end]
     body = section_body.rstrip("\r\n")
     if not body:
         body = re.sub(r"\r\n\Z|[\r\n]\Z", "", section_body)
@@ -129,7 +129,7 @@ def add_todo(path: Path, todo: str, due: str | None = None) -> tuple[bool, str]:
         line += f" 📅 {due}"
     # Preserve a single blank line between the new item and the next section.
     new_body = body + newline + line + newline * 2
-    new_text = text[:m.start(1)] + new_body + text[m.end(1):]
+    new_text = text[:section.body_start] + new_body + text[section.body_end:]
     if new_text == text:
         return False, "no-op"
     _replace_note(path, original, new_text.encode("utf-8"))
