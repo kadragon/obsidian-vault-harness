@@ -117,9 +117,9 @@ def test_security_copy_failure_leaves_original(tmp_path, monkeypatch, capsys):
 def test_changes_profile_skips_long_symbol_prefix():
     subprocess.run(
         [sys.executable, "-c",
-         "from note_sections import CHANGES, todo_sections; "
+         "from note_sections import CHANGES, StatusNote; "
          "body = '### Todo\\n- [ ] Subheading\\n## ' + '-' * 64 + '\\n## Todo\\n- [x] Done'; "
-         "section, = todo_sections(CHANGES, body); "
+         "section = StatusNote(body, CHANGES).first_task_section(); "
          "assert body[section.body_start:section.body_end] == '\\n- [x] Done'"],
         cwd=SCRIPTS, check=True, timeout=15,
     )

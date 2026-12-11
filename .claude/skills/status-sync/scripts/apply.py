@@ -19,7 +19,7 @@ from datetime import date, datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from note_sections import frontmatter, profile_for_path, todo_sections
+from note_sections import StatusNote, profile_for_path
 from windows_security import copy_file_security
 
 VAULT = Path(__file__).resolve().parents[4]
@@ -62,16 +62,15 @@ def _replace_note(path: Path, original: bytes, updated: bytes) -> None:
 def close_note(path: Path) -> tuple[bool, str]:
     original = path.read_bytes()
     text = original.decode("utf-8")
-    metadata = frontmatter(text)
-    if metadata is None:
+    note = StatusNote(text, profile_for_path(path, VAULT))
+    if note.metadata is None:
         return False, "no frontmatter"
-    if not metadata.is_open:
+    if not note.metadata.is_open:
         return False, "status is not 'open'"
-    todos = todo_sections(profile_for_path(path, VAULT), text, metadata.body_start)
-    if any(section.open_count for section in todos):
+    if note.has_open_tasks():
         return False, "unchecked todo remains"
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    updated = metadata.with_closed_status(now)
+    updated = note.metadata.with_closed_status(now)
     _replace_note(path, original, updated.encode("utf-8"))
     return True, "ok"
 
@@ -90,9 +89,8 @@ def _valid_date(value: str) -> bool:
 def add_todo(path: Path, todo: str, due: str | None = None) -> tuple[bool, str]:
     original = path.read_bytes()
     text = original.decode("utf-8")
-    metadata = frontmatter(text)
-    body_start = metadata.body_start if metadata else 0
-    section = next(todo_sections(profile_for_path(path, VAULT), text, body_start), None)
+    note = StatusNote(text, profile_for_path(path, VAULT))
+    section = note.first_task_section()
     if section is None:
         return False, "no '## 할 일' section"
     if due is not None and not _valid_date(due):

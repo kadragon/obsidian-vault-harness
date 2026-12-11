@@ -49,7 +49,7 @@ class Frontmatter:
         return self._text[:start] + fields + self._text[end:]
 
 
-def frontmatter(text: str) -> Frontmatter | None:
+def _frontmatter(text: str) -> Frontmatter | None:
     match = _FRONTMATTER.match(text)
     return Frontmatter(text, match) if match else None
 
@@ -159,7 +159,7 @@ class TodoSection:
         return self._source[:self.body_start] + new_body + self._source[self.body_end:]
 
 
-def visible_markdown(text: str, start: int = 0, *, keep_code: bool = False) -> str:
+def _visible_markdown(text: str, start: int = 0, *, keep_code: bool = False) -> str:
     """Mask comments and, unless requested, fenced code while keeping source offsets."""
     visible = [text[:start]]
     delimiter = ""
@@ -183,15 +183,16 @@ def visible_markdown(text: str, start: int = 0, *, keep_code: bool = False) -> s
     return "".join(visible)
 
 
-def todo_sections(profile: Profile, text: str, start: int = 0) -> Iterator[TodoSection]:
-    """Match real todo sections while retaining their offsets in the note."""
-    for match in profile._todo.finditer(visible_markdown(text, start), start):
+def _todo_sections(
+    profile: Profile, text: str, visible: str, start: int = 0,
+) -> Iterator[TodoSection]:
+    for match in profile._todo.finditer(visible, start):
         body_start, body_end = match.span(1)
         yield TodoSection(body_start, body_end, match.group(1), text)
 
 
 def _has_result_text(section: str) -> bool:
-    for line in visible_markdown(section, keep_code=True).replace(FENCE_MASK, "").splitlines():
+    for line in _visible_markdown(section, keep_code=True).replace(FENCE_MASK, "").splitlines():
         content = line.strip().lstrip(">").strip()
         if (content and content != "-" and not _CALLOUT_MARKER.match(content)
                 and not FENCE_LINE.fullmatch(content)):
@@ -199,17 +200,58 @@ def _has_result_text(section: str) -> bool:
     return False
 
 
-def review_sections(profile: Profile, body: str) -> tuple[str, bool]:
-    """Return the first context excerpt and whether any result section is filled."""
-    visible = visible_markdown(body)
+def _review_sections(profile: Profile, body: str, visible: str) -> tuple[str, bool]:
     match = profile._context.search(visible)
     context = ""
     if match:
         start, end = match.span(1)
-        context = visible_markdown(body[start:end], keep_code=True).replace(FENCE_MASK, "").strip()
+        context = _visible_markdown(body[start:end], keep_code=True).replace(FENCE_MASK, "").strip()
 
     for result in profile._result.finditer(visible):
         start, end = result.span(1)
         if _has_result_text(body[start:end]):
             return context, True
     return context, False
+
+
+@dataclass(frozen=True)
+class ReviewEvidence:
+    todo_open: int
+    todo_done: int
+    todo_excerpt: str
+    context: str
+    result_filled: bool
+
+
+class StatusNote:
+    """Interpret a status-sync note while retaining its original text for edits."""
+
+    def __init__(self, text: str, profile: Profile):
+        self._text = text
+        self._profile = profile
+        self.metadata = _frontmatter(text)
+        self._body_start = self.metadata.body_start if self.metadata else 0
+
+    def _editable_tasks(self) -> Iterator[TodoSection]:
+        visible = _visible_markdown(self._text, self._body_start)
+        return _todo_sections(self._profile, self._text, visible, self._body_start)
+
+    def has_open_tasks(self) -> bool:
+        return any(section.open_count for section in self._editable_tasks())
+
+    def first_task_section(self) -> TodoSection | None:
+        return next(self._editable_tasks(), None)
+
+    def review_evidence(self) -> ReviewEvidence:
+        # Scans recognize a leading BOM in the body. Edits match at source offsets.
+        body = self._text[self._body_start:]
+        visible = _visible_markdown(body)
+        tasks = tuple(_todo_sections(self._profile, body, visible))
+        context, result_filled = _review_sections(self._profile, body, visible)
+        return ReviewEvidence(
+            todo_open=sum(section.open_count for section in tasks),
+            todo_done=sum(section.done_count for section in tasks),
+            todo_excerpt="\n\n".join(filter(None, (section.excerpt for section in tasks))),
+            context=context,
+            result_filled=result_filled,
+        )
