@@ -116,6 +116,7 @@ class TodoSection:
     body_start: int
     body_end: int
     _visible_text: str
+    _source: str
 
     def _checkbox_text(self) -> str:
         return self._visible_text.replace("\r\n", "\n").replace("\r", "\n")
@@ -129,12 +130,33 @@ class TodoSection:
         return len(DONE_BOX.findall(self._checkbox_text()))
 
     @property
-    def has_callout(self) -> bool:
+    def _has_callout(self) -> bool:
         return any(line.lstrip().startswith("> [!") for line in self._visible_text.splitlines())
 
     @property
     def excerpt(self) -> str:
         return self._visible_text.replace(FENCE_MASK, "").strip()
+
+    def with_added_task(self, todo: str, *, created_on: str, due: str | None) -> str:
+        """Return the source note with a task appended to this section."""
+        section_body = self._source[self.body_start:self.body_end]
+        body = section_body.rstrip("\r\n")
+        if not body:
+            body = re.sub(r"\r\n\Z|[\r\n]\Z", "", section_body)
+        separator = (
+            NEWLINE.match(section_body, len(body))
+            or NEWLINE.search(section_body)
+            or NEWLINE.search(self._source)
+        )
+        newline = separator.group() if separator else "\n"
+        prefix = "> " if self._has_callout else ""
+        todo_text = NEWLINE.sub(newline, todo.strip())
+        line = f"{prefix}- [ ] {todo_text} ➕ {created_on}"
+        if due is not None:
+            line += f" 📅 {due}"
+        # Preserve a single blank line between the new item and the next section.
+        new_body = body + newline + line + newline * 2
+        return self._source[:self.body_start] + new_body + self._source[self.body_end:]
 
 
 def visible_markdown(text: str, start: int = 0, *, keep_code: bool = False) -> str:
@@ -165,7 +187,7 @@ def todo_sections(profile: Profile, text: str, start: int = 0) -> Iterator[TodoS
     """Match real todo sections while retaining their offsets in the note."""
     for match in profile._todo.finditer(visible_markdown(text, start), start):
         body_start, body_end = match.span(1)
-        yield TodoSection(body_start, body_end, match.group(1))
+        yield TodoSection(body_start, body_end, match.group(1), text)
 
 
 def _has_result_text(section: str) -> bool:
