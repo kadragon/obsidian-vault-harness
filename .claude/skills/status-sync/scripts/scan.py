@@ -36,12 +36,12 @@ import re
 import sys
 from pathlib import Path
 
-from note_sections import FENCE_LINE, FENCE_MASK, PROFILES, Profile, todo_sections, visible_markdown
+from note_sections import (
+    FENCE_LINE, FENCE_MASK, PROFILES, Profile, frontmatter, todo_sections, visible_markdown,
+)
 
 VAULT = Path(__file__).resolve().parents[4]
 
-FM_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
-STATUS_RE = re.compile(r"^status:\s*open\s*$", re.MULTILINE)
 CALLOUT_MARKER = re.compile(r"\[![^\]]+\][+-]?")
 
 EXCERPT_CHARS = 800
@@ -78,11 +78,11 @@ def _result_filled(section_re: re.Pattern, body: str) -> bool:
 
 def classify(path: Path, profile: Profile) -> dict | None:
     text = path.read_text(encoding="utf-8", errors="replace")
-    m = FM_RE.match(text)
-    if not m or not STATUS_RE.search(m.group(1)):
+    metadata = frontmatter(text)
+    if metadata is None or not metadata.is_open:
         return None
 
-    body = text[m.end():]
+    body = text[metadata.body_start:]
     open_n = done_n = 0
     excerpts = []
     for section in todo_sections(profile, body):

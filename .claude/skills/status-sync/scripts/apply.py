@@ -19,17 +19,10 @@ from datetime import date, datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from note_sections import LINE_END, LINE_START, profile_for_path, todo_sections
+from note_sections import NEWLINE, frontmatter, profile_for_path, todo_sections
 from windows_security import copy_file_security
 
 VAULT = Path(__file__).resolve().parents[4]
-NEWLINE = re.compile(r"(?:\r\n?|\n)")
-FM_RE = re.compile(
-    rf"\A\ufeff?---{NEWLINE.pattern}(?P<fields>.*?){NEWLINE.pattern}---{NEWLINE.pattern}",
-    re.DOTALL,
-)
-OPEN_STATUS_RE = re.compile(rf"{LINE_START}status:\s*open[^\S\r\n]*{LINE_END}")
-MODIFIED_RE = re.compile(rf"{LINE_START}date modified:[^\r\n]*")
 
 
 def _resolve(rel: str) -> Path | None:
@@ -69,19 +62,16 @@ def _replace_note(path: Path, original: bytes, updated: bytes) -> None:
 def close_note(path: Path) -> tuple[bool, str]:
     original = path.read_bytes()
     text = original.decode("utf-8")
-    m = FM_RE.match(text)
-    if not m:
+    metadata = frontmatter(text)
+    if metadata is None:
         return False, "no frontmatter"
-    fm = m.group("fields")
-    fm_new, changed = OPEN_STATUS_RE.subn("status: closed", fm, count=1)
-    if not changed:
+    if not metadata.is_open:
         return False, "status is not 'open'"
-    todos = todo_sections(profile_for_path(path, VAULT), text, m.end())
+    todos = todo_sections(profile_for_path(path, VAULT), text, metadata.body_start)
     if any(section.open_count for section in todos):
         return False, "unchecked todo remains"
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    fm_new = MODIFIED_RE.sub(f"date modified: {now}", fm_new, count=1)
-    updated = text[:m.start("fields")] + fm_new + text[m.end("fields"):]
+    updated = metadata.with_closed_status(now)
     _replace_note(path, original, updated.encode("utf-8"))
     return True, "ok"
 
@@ -100,8 +90,9 @@ def _valid_date(value: str) -> bool:
 def add_todo(path: Path, todo: str, due: str | None = None) -> tuple[bool, str]:
     original = path.read_bytes()
     text = original.decode("utf-8")
-    fm = FM_RE.match(text)
-    section = next(todo_sections(profile_for_path(path, VAULT), text, fm.end() if fm else 0), None)
+    metadata = frontmatter(text)
+    body_start = metadata.body_start if metadata else 0
+    section = next(todo_sections(profile_for_path(path, VAULT), text, body_start), None)
     if section is None:
         return False, "no '## 할 일' section"
     if due is not None and not _valid_date(due):
