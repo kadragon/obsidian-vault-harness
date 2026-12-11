@@ -26,7 +26,7 @@ from unittest.mock import patch
 HERE = Path(__file__).resolve()
 SCRIPTS = HERE.parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-from note_sections import AREAS, CHANGES, review_sections, todo_sections
+from note_sections import AREAS, CHANGES, StatusNote
 VAULT = HERE.parents[4]
 TEMPLATES = VAULT / "99_Template"
 
@@ -51,11 +51,11 @@ def check(cond: bool, msg: str) -> None:
 
 
 def classify_body(body: str, profile=AREAS) -> dict:
-    sections = list(todo_sections(profile, body))
+    evidence = StatusNote(body, profile).review_evidence()
     info = {
-        "todo_open": sum(section.open_count for section in sections),
-        "todo_done": sum(section.done_count for section in sections),
-        "result_filled": review_sections(profile, body)[1],
+        "todo_open": evidence.todo_open,
+        "todo_done": evidence.todo_done,
+        "result_filled": evidence.result_filled,
     }
     info["bucket"] = scan.bucket(info)
     return info
@@ -244,13 +244,13 @@ with tempfile.TemporaryDirectory() as d:
         scan.VAULT = original_vault
 
 
-check(review_sections(AREAS, "## 처리 결과\n<!-- 안내 --> 운영 반영 완료\n")[1],
+check(StatusNote("## 처리 결과\n<!-- 안내 --> 운영 반영 완료\n", AREAS).review_evidence().result_filled,
       "visible result after the template comment was discarded")
-check(review_sections(AREAS, "## 처리 결과\n<!-- 안내\n --> 운영 반영 완료\n")[1],
+check(StatusNote("## 처리 결과\n<!-- 안내\n --> 운영 반영 완료\n", AREAS).review_evidence().result_filled,
       "visible result after a multiline template comment was discarded")
-check(not review_sections(AREAS, "## 처리 결과\n> ```text\n> ```\n")[1],
+check(not StatusNote("## 처리 결과\n> ```text\n> ```\n", AREAS).review_evidence().result_filled,
       "empty quoted code fence counted as a result")
-check(not review_sections(CHANGES, "```md\n## 처리 결과\nexample\n```\n")[1],
+check(not StatusNote("```md\n## 처리 결과\nexample\n```\n", CHANGES).review_evidence().result_filled,
       "result heading in a fenced example counted as a real section")
 
 
@@ -265,7 +265,8 @@ with tempfile.TemporaryDirectory() as d:
         "<!--\n## 현황\n템플릿 주석\n-->\n"
         f"## 현황\n{context}\n"
         "<!--\n## 숨은 예제\n담당자 회신 대기\n-->\n"
-        "## 할 일\n- [x] 확인\n",
+        "## 할 일\n- [x] 확인\n"
+        "## 할 일\n- [x] 반영\n",
         encoding="utf-8",
     )
     bundle = root / "review.jsonl"
@@ -278,6 +279,19 @@ with tempfile.TemporaryDirectory() as d:
     row = json.loads(bundle.read_text(encoding="utf-8"))
     check(row["status_excerpt"] == context,
           f"wrong context in review bundle: {row['status_excerpt']!r}")
+    expected_todos = "- [x] 확인\n\n- [x] 반영"
+    check(row["todo_excerpt"] == expected_todos,
+          f"wrong task order in review bundle: {row['todo_excerpt']!r}")
+
+    full_stdout = StringIO()
+    with patch.multiple(scan, VAULT=root, BUNDLE_PATH=bundle), redirect_stdout(full_stdout):
+        with patch.object(sys, "argv", ["scan.py", "--full"]):
+            check(scan.main() == 0, "full scan failed")
+    full = json.loads(full_stdout.getvalue())["review"][0]
+    check(full["todo_open"] == 0 and full["todo_done"] == 2,
+          f"full scan did not count both task sections: {full}")
+    check(full["todo_excerpt"] == expected_todos,
+          "full scan and review bundle task evidence differ")
 
 
 # ── apply.add_todo into a callout 할 일 section ─────────────────────────────
@@ -299,8 +313,8 @@ with tempfile.TemporaryDirectory() as d:
     check("📅" not in new_line,
           f"add_todo invented a deadline when none was supplied: {new_line!r}")
     # new line must stay inside the callout, before the next section
-    todo_sec = next(todo_sections(AREAS, out[out.index("# T"):]), None)
-    check(todo_sec is not None and "신규 작업" in todo_sec.excerpt,
+    evidence = StatusNote(out, AREAS).review_evidence()
+    check("신규 작업" in evidence.todo_excerpt,
           "new todo escaped the 할 일 section")
 
 # ── add-todo ignores callout examples in plain task sections ─────────────────

@@ -35,7 +35,7 @@ import json
 import sys
 from pathlib import Path
 
-from note_sections import PROFILES, Profile, frontmatter, review_sections, todo_sections
+from note_sections import PROFILES, Profile, StatusNote
 
 VAULT = Path(__file__).resolve().parents[4]
 
@@ -48,27 +48,19 @@ def _truncate_excerpt(text: str) -> str:
 
 def classify(path: Path, profile: Profile) -> dict | None:
     text = path.read_text(encoding="utf-8", errors="replace")
-    metadata = frontmatter(text)
-    if metadata is None or not metadata.is_open:
+    note = StatusNote(text, profile)
+    if note.metadata is None or not note.metadata.is_open:
         return None
 
-    body = text[metadata.body_start:]
-    open_n = done_n = 0
-    excerpts = []
-    for section in todo_sections(profile, body):
-        open_n += section.open_count
-        done_n += section.done_count
-        excerpts.append(section.excerpt)
-
-    context, result_filled = review_sections(profile, body)
+    evidence = note.review_evidence()
     return {
         "path": str(path.relative_to(VAULT)),
         "profile": profile.name,
-        "todo_open": open_n,
-        "todo_done": done_n,
-        "result_filled": result_filled,
-        "status_excerpt": _truncate_excerpt(context),
-        "todo_excerpt": _truncate_excerpt("\n\n".join(filter(None, excerpts))),
+        "todo_open": evidence.todo_open,
+        "todo_done": evidence.todo_done,
+        "result_filled": evidence.result_filled,
+        "status_excerpt": _truncate_excerpt(evidence.context),
+        "todo_excerpt": _truncate_excerpt(evidence.todo_excerpt),
     }
 
 
