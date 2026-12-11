@@ -36,7 +36,7 @@ import re
 import sys
 from pathlib import Path
 
-from note_sections import PROFILES, Profile, todo_sections
+from note_sections import FENCE_LINE, FENCE_MASK, PROFILES, Profile, todo_sections, visible_markdown
 
 VAULT = Path(__file__).resolve().parents[4]
 
@@ -58,33 +58,23 @@ def _excerpt(section_re: re.Pattern, body: str) -> str:
     return _truncate_excerpt(m.group(1).strip())
 
 
+def _has_result_text(section: str) -> bool:
+    for line in visible_markdown(section, keep_code=True).replace(FENCE_MASK, "").splitlines():
+        content = line.strip().lstrip(">").strip()
+        if (content and content != "-" and not CALLOUT_MARKER.match(content)
+                and not FENCE_LINE.fullmatch(content)):
+            return True
+    return False
+
+
 def _result_filled(section_re: re.Pattern, body: str) -> bool:
-    m = section_re.search(body)
-    if not m:
-        return False
-    text = m.group(1)
-    # Strip fenced code blocks of *only* whitespace; keep blocks with any
-    # non-whitespace content. For 14_Changes "주요 코드", a filled fenced
-    # block is the main signal that the work was done.
-    meaningful: list[str] = []
-    for ln in text.splitlines():
-        s = ln.strip()
-        # Unwrap a callout quote prefix so an empty `> [!success]-` scaffold
-        # does not read as filled work.
-        if s.startswith(">"):
-            s = s.lstrip(">").strip()
-        if not s or s == "-":
-            continue
-        # Skip the callout title line itself (e.g. `[!success]- 처리 결과`).
-        if CALLOUT_MARKER.match(s):
-            continue
-        # Skip bare fence delimiters but count language-tagged ones as
-        # signal only if other lines exist — they do, since the fenced
-        # body lines also arrive here.
-        if re.fullmatch(r"`{3,}[\w+-]*", s):
-            continue
-        meaningful.append(s)
-    return bool(meaningful)
+    # Match headings outside code, then inspect the original section so a
+    # filled code block under 주요 코드 still counts as a result.
+    for match in section_re.finditer(visible_markdown(body)):
+        start, end = match.span(1)
+        if _has_result_text(body[start:end]):
+            return True
+    return False
 
 
 def classify(path: Path, profile: Profile) -> dict | None:

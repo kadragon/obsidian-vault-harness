@@ -11,7 +11,7 @@
 #   bold     굵게 쌍 수 / 비어있지 않은 줄 수 > BOLD_RATIO
 #   snippet  코드 펜스 안에서 `"\n"`이 실제 개행으로 깨진 흔적 (`= "` 로 끝나는 줄, `".join` 으로 시작하는 줄)
 #   ref      펜스 밖 인라인 코드의 `references/*.md`·`scripts/*.py`가 스킬 폴더에 없음
-#            (같은 줄에 `다른-스킬` 이름이 있으면 그 스킬 폴더도 찾는다. `..`·자리표시자는 따라가지 않는다)
+#            (볼트 기준 경로는 위치를 직접 지정한다. 단순 상대 경로는 같은 줄에 이름을 적은 스킬에서도 찾는다)
 #
 # 사용:
 #   (훅) stdin JSON {"tool_input":{"file_path":...}}
@@ -21,6 +21,7 @@ from __future__ import annotations
 import pathlib
 import re
 import sys
+import unicodedata
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1] / "lib"))
 from hook_io import run_standalone
@@ -37,7 +38,11 @@ TOKEN_PAT = re.compile(
 )
 BROKEN_SNIPPET_PAT = re.compile(r'(=\s*"$|^"\.join)')
 INLINE_CODE_PAT = re.compile(r"`([^`]+)`")
-REF_PATH_PAT = re.compile(r"(?<![\w./-])((?:references|scripts)/[\w.\-/]+\.(?:md|py))(?![\w./*-])")
+REF_PATH_PAT = re.compile(
+    r"(?<![\w./~:-])((?:\./)?\.claude/skills/[\w-]+/)?"
+    r"((?:references|scripts)/[\w.\-/]+\.(?:md|py))(?![\w./*-])"
+)
+FENCE_PAT = re.compile(r"^[ \t]*(`{3,}|~{3,})(.*)$")
 SKILL_NAME_PAT = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*")
 
 
@@ -54,17 +59,41 @@ def skill_dir(path: pathlib.Path) -> pathlib.Path | None:
     return None
 
 
+def exact_file(root: pathlib.Path, relative: str) -> bool:
+    # Compare actual directory entries so case-insensitive filesystems
+    # enforce the same spelling as CI. Normalize macOS filename accents.
+    for part in relative.split("/"):
+        expected = unicodedata.normalize("NFC", part)
+        try:
+            entry = next(
+                (entry for entry in root.iterdir()
+                 if unicodedata.normalize("NFC", entry.name) == expected),
+                None,
+            )
+        except OSError:
+            return False
+        if entry is None:
+            return False
+        root = entry
+    return root.is_file()
+
+
 def missing_refs(line: str, own: pathlib.Path) -> list[str]:
     spans = INLINE_CODE_PAT.findall(line)
-    roots = [own] + [own.parent / s for s in spans
-                     if SKILL_NAME_PAT.fullmatch(s) and s != own.name and (own.parent / s).is_dir()]
+    skills = [own.name, *(s for s in spans if SKILL_NAME_PAT.fullmatch(s) and s != own.name)]
     missing = []
     for span in spans:
-        for ref in REF_PATH_PAT.findall(span):
+        for prefix, ref in REF_PATH_PAT.findall(span):
             if ".." in ref.split("/"):
                 continue
-            if not any((root / ref).is_file() for root in roots):
-                missing.append(ref)
+            if prefix:
+                path = prefix.removeprefix("./") + ref
+                found = exact_file(own.parents[2], path)
+            else:
+                path = ref
+                found = any(exact_file(own.parent, f"{skill}/{ref}") for skill in skills)
+            if not found:
+                missing.append(path)
     return missing
 
 
@@ -89,12 +118,18 @@ def lint_doc(path: pathlib.Path) -> list[str]:
         )
 
     own = skill_dir(path)
-    in_fence = False
+    fence = ""
     for i, ln in enumerate(lines, 1):
-        if ln.lstrip().startswith("```"):
-            in_fence = not in_fence
-            continue
-        if in_fence:
+        marker = FENCE_PAT.match(ln)
+        if marker:
+            run, tail = marker.groups()
+            if fence and run.startswith(fence) and not tail.strip():
+                fence = ""
+                continue
+            if not fence and (run[0] == "~" or "`" not in tail):
+                fence = run
+                continue
+        if fence:
             if BROKEN_SNIPPET_PAT.search(ln.strip()):
                 hits.append(f"snippet L{i}: 깨진 이스케이프 의심 — {ln.strip()[:60]}")
             continue

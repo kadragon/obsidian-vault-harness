@@ -64,6 +64,49 @@ class SkillRefTest(unittest.TestCase):
         result = self.sweep()
         self.assertEqual(result.returncode, 0, result.stdout)
 
+    def test_vault_relative_paths_use_the_named_skill(self):
+        self.skill_md.write_text(
+            "# demo\n"
+            "`uv run .claude/skills/demo/scripts/run.py --json`\n"
+            "`./.claude/skills/other-skill/references/shared.md`\n"
+            "`.claude/skills/other-skill/references/guide.md`\n"
+            "`.claude/skills/demo/references/does-not-exist.md`\n",
+            encoding="utf-8",
+        )
+        result = self.sweep()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("ref L4: → .claude/skills/other-skill/references/guide.md 없음", result.stdout)
+        self.assertIn("ref L5: → .claude/skills/demo/references/does-not-exist.md 없음", result.stdout)
+        self.assertEqual(result.stdout.count("ref L"), 2, result.stdout)
+
+    def test_path_components_must_match_in_case(self):
+        self.skill_md.write_text(
+            "`references/Guide.md`\n"
+            "`.claude/skills/Other-skill/references/shared.md`\n",
+            encoding="utf-8",
+        )
+        result = self.sweep()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("ref L1: → references/Guide.md 없음", result.stdout)
+        self.assertIn("ref L2: → .claude/skills/Other-skill/references/shared.md 없음", result.stdout)
+
+    def test_tilde_fence_requires_a_matching_closer(self):
+        self.skill_md.write_text(
+            "~~~~md\n"
+            "`references/fenced.md`\n"
+            "```\n"
+            "~~~\n"
+            "~~~~ trailer\n"
+            "`references/still-fenced.md`\n"
+            "~~~~\n"
+            "`references/missing.md`\n",
+            encoding="utf-8",
+        )
+        result = self.sweep()
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("ref L8: → references/missing.md 없음", result.stdout)
+        self.assertEqual(result.stdout.count("ref L"), 1, result.stdout)
+
     def test_hook_warns_on_missing_reference(self):
         payload = json.dumps({"tool_input": {"file_path": str(self.skill_md)}})
         result = subprocess.run([sys.executable, str(HOOK)], input=payload, capture_output=True,
