@@ -79,6 +79,27 @@ def test_add_todo_preserves_note_bytes(tmp_path, newline, bom):
     assert path.read_bytes() == bom + expected.replace("\n", newline).encode("utf-8")
 
 
+def test_empty_frontmatter_does_not_read_status_from_body(tmp_path, monkeypatch, newline, bom):
+    monkeypatch.setattr(scan, "VAULT", tmp_path)
+    path = tmp_path / "note.md"
+    text = "---\n---\nstatus: open\n---\n## 할 일\n- [x] 완료\n\n## 처리 결과\n- 결과\n"
+    original = bom + text.replace("\n", newline).encode("utf-8")
+    path.write_bytes(original)
+
+    assert scan.classify(path, scan.PROFILES[0]) is None
+    assert apply.close_note(path) == (False, "status is not 'open'")
+    assert path.read_bytes() == original
+
+
+def test_bom_note_with_result_template_comment_requires_review(tmp_path, monkeypatch):
+    monkeypatch.setattr(scan, "VAULT", tmp_path)
+    path = tmp_path / "note.md"
+    text = NOTE.replace("- [ ] 기존", "- [x] 기존").replace("- 결과", "<!-- Enter the result here -->")
+    path.write_bytes(BOM_UTF8 + text.encode("utf-8"))
+
+    assert scan.bucket(scan.classify(path, scan.PROFILES[0])) == "review"
+
+
 def test_mixed_line_endings_preserve_surrounding_text(tmp_path):
     path = tmp_path / "note.md"
     original = (

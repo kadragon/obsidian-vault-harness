@@ -216,6 +216,40 @@ cnd = classify_body(NEW_IMPROVE_DONE, CHANGES)
 check(cnd["todo_done"] == 1 and cnd["result_filled"]
       and cnd["bucket"] == "auto_close", f"new improvement done → {cnd}")
 
+with tempfile.TemporaryDirectory() as d:
+    original_vault = scan.VAULT
+    scan.VAULT = Path(d)
+    try:
+        cases = (
+            (AREAS, "_업무사안.md", "review", False),
+            (CHANGES, "_개선.md", "review", False),
+            (CHANGES, "_개선.md", "auto_close", True),
+        )
+        for profile, template, expected, fill_result in cases:
+            note = (TEMPLATES / template).read_text(encoding="utf-8")
+            note = note.replace("## 할 일\n", "## 할 일\n\n- [x] 반영 완료\n", 1)
+            if fill_result:
+                note = note.replace("> [!success]+ 처리 결과\n> -",
+                                    "> [!success]+ 처리 결과\n> - 검증 완료", 1)
+            path = scan.VAULT / profile.folder / template
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(note, encoding="utf-8")
+            actual = scan.bucket(scan.classify(path, profile))
+            check(actual == expected, f"{template}, filled={fill_result}: {actual} != {expected}")
+    finally:
+        scan.VAULT = original_vault
+
+
+check(scan._result_filled(AREAS.result, "## 처리 결과\n<!-- 안내 --> 운영 반영 완료\n"),
+      "visible result after the template comment was discarded")
+check(scan._result_filled(AREAS.result, "## 처리 결과\n<!-- 안내\n --> 운영 반영 완료\n"),
+      "visible result after a multiline template comment was discarded")
+check(not scan._result_filled(AREAS.result, "## 처리 결과\n> ```text\n> ```\n"),
+      "empty quoted code fence counted as a result")
+check(not scan._result_filled(CHANGES.result, "```md\n## 처리 결과\nexample\n```\n"),
+      "result heading in a fenced example counted as a real section")
+
+
 # ── apply.add_todo into a callout 할 일 section ─────────────────────────────
 with tempfile.TemporaryDirectory() as d:
     f = Path(d) / "n.md"

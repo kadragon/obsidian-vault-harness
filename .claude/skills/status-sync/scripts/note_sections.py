@@ -13,7 +13,7 @@ LINE_END = r"(?=\r|(?<!\r)\n|\Z)"
 HSPACE = r"[^\S\r\n]"
 NEWLINE = re.compile(r"(?:\r\n?|\n)")
 _FRONTMATTER = re.compile(
-    rf"\A\ufeff?---{NEWLINE.pattern}(?P<fields>.*?){NEWLINE.pattern}---{NEWLINE.pattern}",
+    rf"\A\ufeff?---{NEWLINE.pattern}(?P<fields>.*?){LINE_START}---{NEWLINE.pattern}",
     re.DOTALL,
 )
 _OPEN_STATUS = re.compile(rf"{LINE_START}status:\s*open{HSPACE}*{LINE_END}")
@@ -132,8 +132,8 @@ class TodoSection:
         return self._visible_text.replace(FENCE_MASK, "").strip()
 
 
-def todo_sections(profile: Profile, text: str, start: int = 0) -> Iterator[TodoSection]:
-    """Match real todo sections while retaining their offsets in the note."""
+def visible_markdown(text: str, start: int = 0, *, keep_code: bool = False) -> str:
+    """Mask non-prose while keeping source offsets and optionally code contents."""
     visible = [text[:start]]
     delimiter = ""
     comment = False
@@ -141,17 +141,26 @@ def todo_sections(profile: Profile, text: str, start: int = 0) -> Iterator[TodoS
         content, ending = line.groups()
         fence = FENCE_LINE.fullmatch(content)
         if delimiter:
-            visible.append(FENCE_MASK * len(content) + ending)
             if fence and fence[1].startswith(delimiter) and not fence[2].strip():
                 delimiter = ""
-        elif comment or COMMENT_START.match(content):
+            elif keep_code:
+                visible.append(line.group())
+                continue
             visible.append(FENCE_MASK * len(content) + ending)
-            comment = "-->" not in content
+        elif comment or COMMENT_START.match(content):
+            hidden, closer, suffix = content.partition("-->")
+            visible.append(FENCE_MASK * (len(hidden) + len(closer)) + suffix + ending)
+            comment = not closer
         elif fence and (fence[1][0] == "~" or "`" not in fence[2]):
             delimiter = fence[1]
             visible.append(FENCE_MASK * len(content) + ending)
         else:
             visible.append(line.group())
-    for match in profile._todo.finditer("".join(visible), start):
+    return "".join(visible)
+
+
+def todo_sections(profile: Profile, text: str, start: int = 0) -> Iterator[TodoSection]:
+    """Match real todo sections while retaining their offsets in the note."""
+    for match in profile._todo.finditer(visible_markdown(text, start), start):
         body_start, body_end = match.span(1)
         yield TodoSection(body_start, body_end, match.group(1))

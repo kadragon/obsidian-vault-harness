@@ -165,7 +165,7 @@ def test_scheduled_date_adds_period_evidence_without_changing_due(tmp_path):
     note = tmp_path / "10_Areas" / "work.md"
     note.write_text(
         "---\nstatus: open\n---\n# 작업\n## 할 일\n"
-        "1. [ ] 이번 주 작업 ⏳ 2026-12-03 📅 2027-01-05\n"
+        "1. [ ] 이번 주 작업 ⏳\u00a02026-12-03 📅 2027-01-05\n"
         "- [ ] 지난 작업일 ⏳ 2026-11-27\n"
         "- [ ] 잘못된 예정일 ⏳ 2026-02-30\n"
         "- [ ] 예정일 누락 ⏳\n",
@@ -183,6 +183,25 @@ def test_scheduled_date_adds_period_evidence_without_changing_due(tmp_path):
     assert "invalid_scheduled_date" in invalid_schedule["review_required"]
     assert "invalid_scheduled_date" in missing_schedule["review_required"]
     assert set(got["candidate_reasons"]) == {"due_after_period", "no_due_date", "scheduled_in_period"}
+
+
+def test_compact_task_dates_are_flagged_for_review(tmp_path):
+    setup(tmp_path)
+    (tmp_path / "10_Areas" / "work.md").write_text(
+        "---\nstatus: open\n---\n## 할 일\n"
+        "- [ ] Compact dates ➕ 2026-12-01 📅2026-12-03 ⏳2026-12-04\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        ["bash", str(SCRIPT), str(tmp_path), "--json", "--date", "2026-12-03"],
+        capture_output=True, text=True, check=True,
+    )
+    note = json.loads(result.stdout)["notes"][0]
+    [task] = note["tasks"]
+    assert task["due"] is None and task["scheduled"] is None
+    assert not task["scheduled_in_period"]
+    assert note["candidate_reasons"] == ["invalid_due_date"]
+    assert task["review_required"] == ["invalid_due_date", "invalid_scheduled_date"]
 
 
 def test_json_keeps_no_open_tasks_for_review(tmp_path):
