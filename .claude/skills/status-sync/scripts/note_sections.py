@@ -116,8 +116,9 @@ def visible_markdown(text: str, start: int = 0, *, keep_code: bool = False) -> s
                 continue
             visible.append(FENCE_MASK * len(content) + ending)
         elif comment or COMMENT_START.match(content):
-            visible.append(FENCE_MASK * len(content) + ending)
-            comment = "-->" not in content
+            hidden, closer, suffix = content.partition("-->")
+            visible.append(FENCE_MASK * (len(hidden) + len(closer)) + suffix + ending)
+            comment = not closer
         elif fence and (fence[1][0] == "~" or "`" not in fence[2]):
             delimiter = fence[1]
             visible.append(FENCE_MASK * len(content) + ending)

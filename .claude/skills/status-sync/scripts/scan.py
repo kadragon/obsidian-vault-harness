@@ -68,8 +68,7 @@ def _has_result_text(section: str) -> bool:
 
 
 def _result_filled(section_re: re.Pattern, body: str) -> bool:
-    # Match headings outside code, then inspect the original section so a
-    # filled code block under 주요 코드 still counts as a result.
+    # Examples can contain headings, and a filled code block can be a result.
     for match in section_re.finditer(visible_markdown(body)):
         start, end = match.span(1)
         if _has_result_text(body[start:end]):

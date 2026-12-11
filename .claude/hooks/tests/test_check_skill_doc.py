@@ -90,6 +90,16 @@ class SkillRefTest(unittest.TestCase):
         self.assertIn("ref L1: → references/Guide.md 없음", result.stdout)
         self.assertIn("ref L2: → .claude/skills/Other-skill/references/shared.md 없음", result.stdout)
 
+    def test_accepts_relative_paths_with_redundant_separators(self):
+        self.skill_md.write_text(
+            "`scripts/./run.py`\n"
+            "`scripts//run.py`\n"
+            "`.claude/skills/demo/scripts/./run.py`\n",
+            encoding="utf-8",
+        )
+        result = self.sweep()
+        self.assertEqual(result.returncode, 0, result.stdout)
+
     def test_tilde_fence_requires_a_matching_closer(self):
         self.skill_md.write_text(
             "~~~~md\n"

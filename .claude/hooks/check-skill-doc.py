@@ -62,7 +62,7 @@ def skill_dir(path: pathlib.Path) -> pathlib.Path | None:
 def exact_file(root: pathlib.Path, relative: str) -> bool:
     # Compare actual directory entries so case-insensitive filesystems
     # enforce the same spelling as CI. Normalize macOS filename accents.
-    for part in relative.split("/"):
+    for part in pathlib.PurePosixPath(relative).parts:
         expected = unicodedata.normalize("NFC", part)
         try:
             entry = next(

@@ -216,7 +216,6 @@ cnd = classify_body(NEW_IMPROVE_DONE, CHANGES)
 check(cnd["todo_done"] == 1 and cnd["result_filled"]
       and cnd["bucket"] == "auto_close", f"new improvement done → {cnd}")
 
-# Scan copies of the shipped templates through the production classifier.
 with tempfile.TemporaryDirectory() as d:
     original_vault = scan.VAULT
     scan.VAULT = Path(d)
@@ -241,6 +240,10 @@ with tempfile.TemporaryDirectory() as d:
         scan.VAULT = original_vault
 
 
+check(scan._result_filled(AREAS.result, "## 처리 결과\n<!-- 안내 --> 운영 반영 완료\n"),
+      "visible result after the template comment was discarded")
+check(scan._result_filled(AREAS.result, "## 처리 결과\n<!-- 안내\n --> 운영 반영 완료\n"),
+      "visible result after a multiline template comment was discarded")
 check(not scan._result_filled(AREAS.result, "## 처리 결과\n> ```text\n> ```\n"),
       "empty quoted code fence counted as a result")
 check(not scan._result_filled(CHANGES.result, "```md\n## 처리 결과\nexample\n```\n"),
