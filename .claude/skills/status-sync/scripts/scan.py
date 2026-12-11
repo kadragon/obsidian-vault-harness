@@ -32,48 +32,18 @@ Flags:
 """
 from __future__ import annotations
 import json
-import re
 import sys
 from pathlib import Path
 
-from note_sections import (
-    FENCE_LINE, FENCE_MASK, PROFILES, Profile, frontmatter, todo_sections, visible_markdown,
-)
+from note_sections import PROFILES, Profile, frontmatter, review_sections, todo_sections
 
 VAULT = Path(__file__).resolve().parents[4]
-
-CALLOUT_MARKER = re.compile(r"\[![^\]]+\][+-]?")
 
 EXCERPT_CHARS = 800
 
 
 def _truncate_excerpt(text: str) -> str:
     return text[:EXCERPT_CHARS].rstrip() + " …" if len(text) > EXCERPT_CHARS else text
-
-
-def _excerpt(section_re: re.Pattern, body: str) -> str:
-    m = section_re.search(body)
-    if not m:
-        return ""
-    return _truncate_excerpt(m.group(1).strip())
-
-
-def _has_result_text(section: str) -> bool:
-    for line in visible_markdown(section, keep_code=True).replace(FENCE_MASK, "").splitlines():
-        content = line.strip().lstrip(">").strip()
-        if (content and content != "-" and not CALLOUT_MARKER.match(content)
-                and not FENCE_LINE.fullmatch(content)):
-            return True
-    return False
-
-
-def _result_filled(section_re: re.Pattern, body: str) -> bool:
-    # Examples can contain headings, and a filled code block can be a result.
-    for match in section_re.finditer(visible_markdown(body)):
-        start, end = match.span(1)
-        if _has_result_text(body[start:end]):
-            return True
-    return False
 
 
 def classify(path: Path, profile: Profile) -> dict | None:
@@ -90,13 +60,14 @@ def classify(path: Path, profile: Profile) -> dict | None:
         done_n += section.done_count
         excerpts.append(section.excerpt)
 
+    context, result_filled = review_sections(profile, body)
     return {
         "path": str(path.relative_to(VAULT)),
         "profile": profile.name,
         "todo_open": open_n,
         "todo_done": done_n,
-        "result_filled": _result_filled(profile.result, body),
-        "status_excerpt": _excerpt(profile.context, body),
+        "result_filled": result_filled,
+        "status_excerpt": _truncate_excerpt(context),
         "todo_excerpt": _truncate_excerpt("\n\n".join(filter(None, excerpts))),
     }
 

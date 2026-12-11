@@ -26,6 +26,7 @@ FENCE_LINE = re.compile(r" {0,3}(`{3,}|~{3,})([^\r\n]*)")
 COMMENT_START = re.compile(r" {0,3}<!--")
 PHYSICAL_LINE = re.compile(r"([^\r\n]*)(\r\n?|\n|\Z)")
 FENCE_MASK = "\0"
+_CALLOUT_MARKER = re.compile(r"\[![^\]]+\][+-]?")
 
 
 @dataclass(frozen=True)
@@ -80,23 +81,23 @@ class Profile:
     name: str           # label in output (not used by orchestrator)
     folder: str          # folder to scan
     _todo: re.Pattern    # todo section
-    context: re.Pattern # context excerpt for judge (현황 / 수정 사유)
-    result: re.Pattern  # result section (처리 결과 / 주요 코드)
+    _context: re.Pattern
+    _result: re.Pattern
 
 
 AREAS = Profile(
     name="areas",
     folder="10_Areas",
     _todo=_section_pattern(rf"할{HSPACE}*일"),
-    context=_section_re("현황"),
-    result=_section_re("처리 결과"),
+    _context=_section_re("현황"),
+    _result=_section_re("처리 결과"),
 )
 CHANGES = Profile(
     name="changes",
     folder="14_Changes",
     _todo=_section_re_any(rf"할{HSPACE}*일|Todo"),
-    context=_section_re_any(rf"수정{HSPACE}*사유|발생{HSPACE}*정보"),
-    result=_section_re_any(rf"처리{HSPACE}*결과|처리{HSPACE}*방안|주요{HSPACE}*코드"),
+    _context=_section_re_any(rf"수정{HSPACE}*사유|발생{HSPACE}*정보"),
+    _result=_section_re_any(rf"처리{HSPACE}*결과|처리{HSPACE}*방안|주요{HSPACE}*코드"),
 )
 PROFILES = [AREAS, CHANGES]
 
@@ -133,7 +134,7 @@ class TodoSection:
 
 
 def visible_markdown(text: str, start: int = 0, *, keep_code: bool = False) -> str:
-    """Mask non-prose while keeping source offsets and optionally code contents."""
+    """Mask comments and, unless requested, fenced code while keeping source offsets."""
     visible = [text[:start]]
     delimiter = ""
     comment = False
@@ -143,17 +144,14 @@ def visible_markdown(text: str, start: int = 0, *, keep_code: bool = False) -> s
         if delimiter:
             if fence and fence[1].startswith(delimiter) and not fence[2].strip():
                 delimiter = ""
-            elif keep_code:
-                visible.append(line.group())
-                continue
-            visible.append(FENCE_MASK * len(content) + ending)
+            visible.append(line.group() if keep_code else FENCE_MASK * len(content) + ending)
         elif comment or COMMENT_START.match(content):
             hidden, closer, suffix = content.partition("-->")
             visible.append(FENCE_MASK * (len(hidden) + len(closer)) + suffix + ending)
             comment = not closer
         elif fence and (fence[1][0] == "~" or "`" not in fence[2]):
             delimiter = fence[1]
-            visible.append(FENCE_MASK * len(content) + ending)
+            visible.append(line.group() if keep_code else FENCE_MASK * len(content) + ending)
         else:
             visible.append(line.group())
     return "".join(visible)
@@ -164,3 +162,28 @@ def todo_sections(profile: Profile, text: str, start: int = 0) -> Iterator[TodoS
     for match in profile._todo.finditer(visible_markdown(text, start), start):
         body_start, body_end = match.span(1)
         yield TodoSection(body_start, body_end, match.group(1))
+
+
+def _has_result_text(section: str) -> bool:
+    for line in visible_markdown(section, keep_code=True).replace(FENCE_MASK, "").splitlines():
+        content = line.strip().lstrip(">").strip()
+        if (content and content != "-" and not _CALLOUT_MARKER.match(content)
+                and not FENCE_LINE.fullmatch(content)):
+            return True
+    return False
+
+
+def review_sections(profile: Profile, body: str) -> tuple[str, bool]:
+    """Return the first context excerpt and whether any result section is filled."""
+    visible = visible_markdown(body)
+    match = profile._context.search(visible)
+    context = ""
+    if match:
+        start, end = match.span(1)
+        context = visible_markdown(body[start:end], keep_code=True).replace(FENCE_MASK, "").strip()
+
+    for result in profile._result.finditer(visible):
+        start, end = result.span(1)
+        if _has_result_text(body[start:end]):
+            return context, True
+    return context, False
