@@ -348,6 +348,46 @@ with tempfile.TemporaryDirectory() as d:
     check("➕ " in due_line and "📅 2026-09-12" in due_line,
           f"explicit due was not preserved: {due_line!r}")
 
+# ── legacy incident: context in 발생일 / 사용자, tasks + results in 처리 방안 ──
+with tempfile.TemporaryDirectory() as d:
+    root = Path(d)
+    folder = root / CHANGES.folder / "incident"
+    folder.mkdir(parents=True)
+    tasks_only = folder / "tasks-only.md"
+    tasks_only.write_text(
+        "---\nstatus: open\n---\n"
+        "## 발생일 / 사용자\n\n- 2026-04-27\n\n"
+        "## 처리 방안\n\n- [x] 뷰 조건 확인\n- [x] 원인 파악\n\n"
+        "## 오류 구분\n\n- 논리 오류\n",
+        encoding="utf-8",
+    )
+    with_result = folder / "with-result.md"
+    with_result.write_text(
+        "---\nstatus: open\n---\n"
+        "## 🛠 오류 발생일 / 🙋 사용자\n\n- 2024-01-11\n\n"
+        "## ✔ 처리 방안\n\n- [x] 조건절 수정\n\t- YEAR, HAKGI 조건 추가해서 처리\n",
+        encoding="utf-8",
+    )
+    bundle = root / "review.jsonl"
+    stdout = StringIO()
+    with patch.multiple(scan, VAULT=root, BUNDLE_PATH=bundle), redirect_stdout(stdout):
+        scan.main()
+    output = json.loads(stdout.getvalue())
+    rel = lambda p: str(p.relative_to(root))
+    check(output["review"] == [{"path": rel(tasks_only), "result_filled": False}],
+          f"legacy incident with only tasks must be reviewed, not filled: {output}")
+    check(output["auto_close"] == [{"path": rel(with_result)}],
+          f"legacy incident with done tasks and a result must auto-close: {output}")
+    rows = [json.loads(line) for line in bundle.read_text(encoding="utf-8").splitlines()]
+    check(len(rows) == 1 and rows[0]["status_excerpt"] == "- 2026-04-27",
+          f"legacy context missing from review bundle: {rows}")
+    check(len(rows) == 1 and rows[0]["todo_excerpt"] == "- [x] 뷰 조건 확인\n- [x] 원인 파악",
+          f"legacy tasks missing from review bundle: {rows}")
+
+legacy_open = classify_body("## 처리 방안\n\n- [ ] 원인 파악\n", CHANGES)
+check(legacy_open["todo_open"] == 1 and legacy_open["bucket"] == "keep_open",
+      f"open task in legacy 처리 방안 not counted: {legacy_open}")
+
 # ── every shipped template keeps its required headings ─────────────────────
 REQUIRED = {
     "_업무사안.md": ["## 현황", "## 할 일", "## 처리 결과"],
