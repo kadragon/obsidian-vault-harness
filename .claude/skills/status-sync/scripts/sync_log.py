@@ -12,8 +12,12 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 import tempfile
 import unicodedata
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
+from wiki_log import log_files  # noqa: E402
 
 
 def key(day: str, path: str) -> tuple[str, str]:
@@ -59,8 +63,9 @@ def replay(report: Path, vault: Path, apply: bool = False) -> dict:
             lock_fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         original = log.read_bytes()
         text = original.decode("utf-8-sig")
+        history = "".join(p.read_text(encoding="utf-8-sig") for p in log_files(vault) if p != log)
         existing = {key(m[1], m[2]) for m in re.finditer(
-            r"^- (\d{4}-\d{2}-\d{2}) #closed \[\[([^\]|]+)(?:\|[^\]]*)?\]\]", text, re.M)}
+            r"^- (\d{4}-\d{2}-\d{2}) #closed \[\[([^\]|]+)(?:\|[^\]]*)?\]\]", history + "\n" + text, re.M)}
         added, skipped, pending = [], [], []
         resolved = {report_path(vault, r["path"]) for r in rows
                     if r.get("event") in {"closed", "failed"} and isinstance(r.get("path"), str)}

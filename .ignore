@@ -1,0 +1,16 @@
+# ripgrep-only re-include (Claude Code Grep/Glob, Codex rg).
+# .gitignore ignores everything because notes are not tracked; rg reads this file
+# after .gitignore, so notes become searchable while git stays unchanged.
+!*/
+!*.md
+!*.base
+.git/
+.obsidian/
+.stversions/
+.stfolder/
+.trash/
+.worktrees/
+.claude/.cache/
+tmp/
+90_Archive/
+*.sync-conflict-*

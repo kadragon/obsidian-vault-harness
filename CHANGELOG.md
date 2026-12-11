@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [done] [HARNESS] Cut vault lookup cost: `.ignore` for ripgrep, `catalog.py` note catalog, `todo.py` task lookup, monthly `_Wiki/log.md` rotation, index Sources split, slimmer AGENTS.md, summary-callout check (2026-12-11) → docs/runbook.md, docs/enforcement.md
 - [done] [HARNESS] Flag missing `references/` and `scripts/` paths in skill docs (2026-12-10) → docs/enforcement.md
 - [done] [FEAT] Keep yearless official-document references out of related-note matches (#47) (2026-12-03) → docs/conventions.md
 - [done] [HARNESS] Pilot concise notes and related-note candidates (2026-12-03) → docs/conventions.md

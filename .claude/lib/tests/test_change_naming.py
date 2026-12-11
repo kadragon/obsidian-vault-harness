@@ -29,7 +29,7 @@ def fm(**kv):
     base = {"type": "change", "change_type": "incident", "status": "open"}
     base.update(kv)
     body = "\n".join(f"{k}: {v}" for k, v in base.items() if v is not None)
-    return f"---\n{body}\n---\n\n## 관련\n\n- #업무/수업성적\n"
+    return f"---\n{body}\n---\n\n> [!danger] 인시던트 요약\n> 저장 오류.\n\n## 관련\n\n- #업무/수업성적\n"
 
 
 class NameRule(unittest.TestCase):

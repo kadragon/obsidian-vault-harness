@@ -109,7 +109,7 @@ class PostWriteTest(unittest.TestCase):
 
     def test_clean_note_is_silent(self):
         self.assertEqual(run_runner(self.vault, "10_Areas/학사/n.md",
-                                    "---\ntype: work\nstatus: open\n---\n# t\n\n#업무/학사\n\n## 관련\n\n## 할 일\n"), "")
+                                    "---\ntype: work\nstatus: open\n---\n# t\n\n> [!abstract] 한 줄 요약\n> 요약.\n\n#업무/학사\n\n## 관련\n\n## 할 일\n"), "")
 
     def test_concise_note_advisory_uses_existing_runner(self):
         body = (

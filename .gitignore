@@ -3,6 +3,7 @@
 
 # Except these
 !.gitignore
+!.ignore
 !AGENTS.md
 !CLAUDE.md
 !tasks.md

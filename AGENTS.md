@@ -21,7 +21,7 @@ XML, Java, SQL, and procedure content comes from user-provided materials or exis
 | `_Wiki/workflow.md` | Cross-skill process flow and search priority — read before vault search or multi-skill chains |
 | `_Wiki/contracts.md` | Source note / wiki page / synthesis / **operational MOC** document contracts |
 | `_Wiki/index.md` | Vault topic map — starting point for exploring existing wiki pages |
-| `_Wiki/log.md` | Append-only ingest/event log — write here after note creation or closure |
+| `_Wiki/log.md` | Append-only ingest/event log (current month; past months in `_Wiki/log/`) — write here after note creation or closure |
 | `docs/migration-flat-areas.md` | One-time migration guide for flat `10_Areas/` notes (reference only) |
 | `docs/migration-googledrive.md` | Handling `C:\Dev\GoogleDrive` files, or checking what was already ingested into `_Sources/` |
 
@@ -69,29 +69,27 @@ Never perform these directly without the designated agent/skill:
 
 Full context manifest → `docs/delegation.md`
 
-### 위임 비용 규칙 (2026-07-24 확립)
+### 위임 비용 규칙
 
-1. **서브에이전트는 다른 서브에이전트를 호출할 수 없다 — 단 이건 정의로 강제해야 참이 된다.** 실측 정정(2026-08-02): 에이전트 정의 frontmatter에 `tools:`가 없으면 **`Agent`를 그대로 상속**한다. 이 상태에서 `inbox-reference-worker`가 자기 자신을 자식으로 띄우고 **결과를 기다리지 않고 즉시 반환**해, 메인 스레드가 산출물 0건으로 오판 → 재디스패치 → 두 워커가 같은 배치를 중복 처리했다(228k 토큰 + 중복 노트). 무음 실패가 아니라 **async 위임 후 고아 자식**이 실제 실패 모드다.
-
-   따라서 `.claude/agents/*.md` 전부에 `tools:` 화이트리스트를 명시해 `Agent`·`Task`·`Workflow`를 제외한다(`Bash, Read, Write, Edit, Glob, Grep, Skill, WebFetch, WebSearch, ToolSearch`). 새 에이전트를 추가할 때도 이 줄을 반드시 넣는다 — 빠뜨리면 규칙이 조용히 무효가 된다.
-
-   위임이 꼭 필요하면 **보고에 적어 메인 스레드가 호출**하게 한다. `check-nested-delegation.py` 훅은 **산문 위임 지시만** 잡는 문서 린터다(런타임 Agent 호출은 검사 범위 밖) — 런타임 차단은 위 `tools:` 화이트리스트가 담당한다.
-2. **스크립트 우선.** 규칙표 대조·경로 계산·해시 비교처럼 결정론적인 일은 스크립트로 끝내고, **판단이 필요한 잔여분만** 에이전트로 에스컬레이션한다 (status-sync·vault-clean·syncthing-conflict-resolve가 이 패턴).
-3. **소규모 편집은 직접.** 수 줄·1~2파일 수정에 풀에이전트 왕복(수만 토큰·수십 초)은 금지. `_Wiki/log.md` 한 줄 append도 직접 Edit.
+1. **서브에이전트는 다른 서브에이전트를 호출하지 않는다.** `.claude/agents/*.md` 전부에 `tools:` 화이트리스트(`Bash, Read, Write, Edit, Glob, Grep, Skill, WebFetch, WebSearch, ToolSearch`)를 명시해 `Agent`·`Task`·`Workflow`를 뺀다. 새 에이전트도 이 줄이 없으면 규칙이 무효가 된다. 위임이 필요하면 보고에 적어 메인 스레드가 호출한다.
+2. **스크립트 우선.** 결정론적인 일은 스크립트로 끝내고 판단이 필요한 잔여분만 에이전트로 올린다.
+3. **소규모 편집은 직접.** 수 줄·1~2파일 수정은 위임하지 않는다. `_Wiki/log.md` 한 줄 append도 직접 Edit.
 4. **검증자 ≥ 생성자.** 품질 게이트 에이전트의 모델은 생성자와 같거나 강해야 한다.
-5. **품질 게이트는 메인 스레드 책임 — 기계 검사가 1차, `note-evaluator`의 기본 모드는 원본 대조 사실검증** (2026-07-30 개정). 노트 생성 에이전트(`improvement-planner`·`incident-analyst`·`training-note-manager`·`inbox-action-worker`)가 반환하면 메인 스레드가 게이트를 돌린다. 생성자가 스스로 부를 수 없고(규칙 #1), 불러서도 안 된다(self-preference).
+5. **품질 게이트는 메인 스레드 책임.** 노트 생성 에이전트(`improvement-planner`·`incident-analyst`·`training-note-manager`·`inbox-action-worker`)가 반환하면 메인 스레드가 기계 검사를 1차로 돌리고, `note-evaluator`는 기본 모드(원본 대조 사실검증, 필드별 `PASS`/`FAIL`/`UNVERIFIED` 표)로 부른다. 5축 평가는 사용자가 full-quality를 명시할 때만. 호출 조건·스코프는 `inbox-process/SKILL.md` 5단계-3. `FAIL`은 고친 뒤 보고하고, `UNVERIFIED`면 원본 삭제를 보류한다. `20_Training/`의 `#업무/` 부재는 위반이 아니다.
+6. **결정론적 기준은 훅·스크립트로 만들고, 기준은 실측 관행과 대조해 쓴다.**
 
-   `docs/eval-criteria.md`의 기계 검사 결과와 워커가 반환한 추출 자료를 재사용한다. 기본 평가 출력은 필드·원본 값·노트 값·결과(`PASS`/`FAIL`/`UNVERIFIED`) 표다. 값 불일치는 `FAIL`, 원본 부재는 `UNVERIFIED`로 처리하고 원본 삭제를 허용하지 않는다. 5개 기준 5축 평가는 사용자가 명시적으로 full-quality를 요청한 경우에만 수행한다. `20_Training/`의 `#업무/` 부재는 위반이 아니다.
-
-   호출 조건·스코프 한정은 `inbox-process/SKILL.md` 5단계-3. 호출 시에도 구조·태그 재채점 금지, 원본 재추출 금지(워커가 반환한 추출 경로 재사용).
-
-   FAIL이면 지적 항목을 수정한 뒤 사용자에게 보고한다. `UNVERIFIED`이면 원본 확인 전 삭제를 보류한다.
-
-6. **기준을 쓸 때 "How to test"가 결정론적이면 훅/스크립트로 만든다.** 안 만들면 그 비용은 매 산출물마다 LLM 토큰으로 청구된다 — `eval-criteria.md` Template Adherence가 헤딩 대조 훅 없이 운영돼 노트 1건당 101k를 태운 사례(2026-07-30, `docs/enforcement.md` 승격 로그 #13). 동시에 **기준은 실측 관행과 대조해 쓴다**: 같은 사례에서 LLM 평가자가 템플릿 문자 그대로 채점해 다수 관행(`## 🙋‍♂️ 관련` 116/202건)을 위반으로 오판했다.
+근거와 사고 경위: `docs/delegation.md` → 위임 비용 규칙 원문.
 
 ## Search Priority
 
-Use the official Obsidian CLI first for vault discovery and note retrieval. Follow the official `obsidian-cli` skill and the [Vault Lookup runbook](docs/runbook.md#vault-lookup). Use scoped `rg --no-ignore` if the app or target vault is closed, the CLI is unavailable, or the lookup fails. A successful empty result stays on the CLI path. Use `_Wiki/index.md` and domain MOCs for topic context. Delegate to `vault-navigator` when scope is unclear or spans many areas.
+Find candidates from metadata, then read only what you picked ([Vault Lookup runbook](docs/runbook.md#vault-lookup)):
+
+1. `python3 .claude/lib/catalog.py search <terms>` — path · type · status · tags · one-line summary per note.
+2. `python3 .claude/lib/todo.py` for open tasks and deadlines (do not read `_Wiki/대시보드.md`).
+3. Grep/Glob for body text — `.ignore` makes notes searchable without `--no-ignore`; Obsidian CLI for backlinks and properties when the app is open.
+4. `_Wiki/index.md` and domain MOCs for topic context. Never read `_Wiki/log.md` or a long hub note whole — grep headings, then read the section.
+
+Delegate to `vault-navigator` when scope is unclear or spans many areas.
 
 ## Branching
 

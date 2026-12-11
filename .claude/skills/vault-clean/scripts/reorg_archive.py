@@ -45,6 +45,9 @@ from dataclasses import asdict, dataclass
 from datetime import date, datetime
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
+from wiki_log import log_files  # noqa: E402
+
 YYYYMM_RE = re.compile(r"^(\d{4})(\d{2})_.+")
 YYYY_RE = re.compile(r"^\d{4}$")
 
@@ -284,9 +287,11 @@ def _archive_unit(vault: Path, wikipath: str):
     return folder, area, yyyymm
 
 
-def find_closed(vault: Path, log_path: Path, ref: date, days: int,
+def find_closed(vault: Path, log_path: Path | list[Path], ref: date, days: int,
                 archive_root: Path) -> dict:
     """Closed-work → archive candidates, from _Wiki/log.md #closed events.
+
+    `log_path` may be a list: the live log plus its monthly archives (`wiki_log.log_files`).
 
     A note closed >= `days` ago (per its log close-date) and still living in
     10_Areas/ is an archive candidate. Also reports notes whose frontmatter is
@@ -294,8 +299,11 @@ def find_closed(vault: Path, log_path: Path, ref: date, days: int,
     """
     # latest close-date per archive unit (a note may be re-closed)
     closed: dict[str, tuple[date, str, str]] = {}  # unit_str -> (date, area, yyyymm)
-    if log_path.exists():
-        for line in log_path.read_text(encoding="utf-8").splitlines():
+    paths = log_path if isinstance(log_path, list) else [log_path]
+    lines = [line for p in paths if p.exists()
+             for line in p.read_text(encoding="utf-8").splitlines()]
+    if lines:
+        for line in lines:
             mm = CLOSED_RE.match(line)
             if not mm:
                 continue
@@ -471,7 +479,7 @@ def main() -> int:
     s_closed = sub.add_parser("find-closed")
     s_closed.add_argument("vault_root", type=Path, help="vault root")
     s_closed.add_argument("--log", type=Path, default=None,
-                          help="path to _Wiki/log.md (default: <vault>/_Wiki/log.md)")
+                          help="one log file (default: _Wiki/log.md plus _Wiki/log/log-YYYY-MM.md archives)")
     s_closed.add_argument("--days", type=int, default=90,
                           help="archive a note closed at least this many days ago (default 90)")
     s_closed.add_argument("--ref", default=None,
@@ -520,7 +528,7 @@ def main() -> int:
         _emit(find_bare_wrappers(args.areas_root.resolve()), args.json)
     elif args.cmd == "find-closed":
         vault = args.vault_root.resolve()
-        log_path = (args.log.resolve() if args.log else vault / "_Wiki" / "log.md")
+        log_path = [args.log.resolve()] if args.log else log_files(vault)
         if args.ref:
             try:
                 ref = date(*map(int, args.ref.split("-")))
