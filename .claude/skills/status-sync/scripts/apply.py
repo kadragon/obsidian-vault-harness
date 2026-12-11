@@ -108,12 +108,7 @@ def add_todo(path: Path, todo: str, due: str | None = None) -> tuple[bool, str]:
         or NEWLINE.search(text)
     )
     newline = separator.group() if separator else "\n"
-    # If the 할 일 section is a `> [!todo]` callout, keep the new item inside
-    # it by quoting the line; otherwise append a bare checkbox. Match the
-    # callout marker `> [!` specifically — a plain `>` blockquote mixed with
-    # flat checkboxes must NOT push the new item into a quote.
-    in_callout = any(ln.lstrip().startswith("> [!") for ln in body.splitlines())
-    prefix = "> " if in_callout else ""
+    prefix = "> " if section.has_callout else ""
     todo_text = NEWLINE.sub(newline, todo.strip())
     line = f"{prefix}- [ ] {todo_text} ➕ {today}"
     if due is not None:

@@ -129,6 +129,10 @@ class TodoSection:
         return len(DONE_BOX.findall(self._checkbox_text()))
 
     @property
+    def has_callout(self) -> bool:
+        return any(line.lstrip().startswith("> [!") for line in self._visible_text.splitlines())
+
+    @property
     def excerpt(self) -> str:
         return self._visible_text.replace(FENCE_MASK, "").strip()
 

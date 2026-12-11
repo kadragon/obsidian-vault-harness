@@ -303,6 +303,22 @@ with tempfile.TemporaryDirectory() as d:
     check(todo_sec is not None and "신규 작업" in todo_sec.excerpt,
           "new todo escaped the 할 일 section")
 
+# ── add-todo ignores callout examples in plain task sections ─────────────────
+with tempfile.TemporaryDirectory() as d:
+    vault = Path(d).resolve()
+    f = vault / "10_Areas" / "n.md"
+    f.parent.mkdir()
+    for example in ("<!--\n> [!todo]\n-->\n", "```md\n> [!todo]\n```\n"):
+        f.write_text(
+            f"---\nstatus: open\n---\n\n## 할 일\n\n{example}- [ ] 기존\n\n## 처리 결과\n",
+            encoding="utf-8",
+        )
+        with patch.object(apply, "VAULT", vault), redirect_stdout(StringIO()):
+            rc = apply.main(["apply.py", "add-todo", "10_Areas/n.md", "신규 작업"])
+        lines = f.read_text(encoding="utf-8").splitlines()
+        check(rc == 0 and any(line.startswith("- [ ] 신규 작업 ➕ ") for line in lines),
+              f"hidden callout changed plain task insertion: {example!r}")
+
 # ── apply.add_todo keeps an explicitly supplied weekend deadline ─────────────
 with tempfile.TemporaryDirectory() as d:
     f = Path(d) / "weekend.md"
