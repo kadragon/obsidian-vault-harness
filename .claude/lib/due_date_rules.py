@@ -1,5 +1,7 @@
-"""Task date-marker validation shared by hooks and vault lint."""
-import datetime
+"""Task date-marker parsing and validation for Obsidian notes."""
+from __future__ import annotations
+
+from datetime import date
 import re
 
 from vault_path import HOOK_SKIP, VaultPath
@@ -17,25 +19,32 @@ FENCE_RE = re.compile(r"^\s*(?:>\s*)*(`{3,}|~{3,})(.*)$")
 LEGACY_QUEUE_PATH_MARKERS = ("backlog.md", "tasks.md")
 
 
-def _date_token(line, marker):
-    m = re.search(re.escape(marker) + r"(?:[ \t]+(\S+))?", line)
-    return (m is not None, None if not m else m.group(1))
+def task_date(line: str, marker: str) -> tuple[str | None, date | None]:
+    """Return the raw token and calendar date. An empty token marks a missing value."""
+    match = re.search(re.escape(marker) + r"(?:[ \t]+(\S+))?", line)
+    if match is None:
+        return None, None
+    token = match.group(1) or ""
+    if DATE_RE.fullmatch(token):
+        try:
+            return token, date.fromisoformat(token)
+        except ValueError:
+            pass
+    return token, None
 
 
 def _date_issue(line, marker, required):
-    present, token = _date_token(line, marker)
+    token, value = task_date(line, marker)
     label = DATE_MARKERS[marker]
-    if not present:
+    if token is None:
         if required:
             return f"{marker} YYYY-MM-DD ({label}) 누락"
         return None
-    if token is None:
+    if not token:
         return f"{marker} 값 누락 ({label})"
-    if not DATE_RE.fullmatch(token):
-        return f"{marker} 값 {token!r}은 YYYY-MM-DD 형식이 아님"
-    try:
-        datetime.date.fromisoformat(token)
-    except ValueError:
+    if value is None:
+        if not DATE_RE.fullmatch(token):
+            return f"{marker} 값 {token!r}은 YYYY-MM-DD 형식이 아님"
         return f"{marker} 날짜 {token}은 유효하지 않음"
     return None
 

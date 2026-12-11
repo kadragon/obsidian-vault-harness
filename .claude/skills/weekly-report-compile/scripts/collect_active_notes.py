@@ -14,6 +14,9 @@ from pathlib import Path
 import re
 import sys
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
+from due_date_rules import task_date
+
 AREAS = {
     "12_Projects": {"open", "active", "in-progress"},
     "10_Areas": {"open", "active", "in-progress"},
@@ -114,17 +117,6 @@ def markdown_lines(text: str):
         if heading:
             section = re.sub(r"^[^\w가-힣]+", "", heading.group(1)).strip()
         yield number, raw, line, section
-
-
-def task_date(body: str, marker: str) -> tuple[str | None, date | None]:
-    match = re.search(re.escape(marker) + r"\s*(\S*)", body)
-    raw = match.group(1) if match else None
-    if raw and re.fullmatch(r"\d{4}-\d{2}-\d{2}", raw):
-        try:
-            return raw, date.fromisoformat(raw)
-        except ValueError:
-            pass
-    return raw, None
 
 
 def extract_note(path: Path, area: str, vault: Path, start: date, end: date) -> dict:
