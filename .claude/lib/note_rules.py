@@ -45,6 +45,9 @@ ATTACHMENT_EXT = {
     "pdf", "hwp", "hwpx", "doc", "docx", "xls", "xlsx", "ppt", "pptx",
     "csv", "txt", "zip", "mp4", "mov", "mp3", "wav", "excalidraw",
 }
+# Bases(.base) 임베드도 허용 (2026-12-11 사용자 결정): 노트 본문을 끌어오는 게 아니라
+# 쿼리 결과 표를 보여 주므로 노트-임베드 금지 근거(중복 표시·노후화)와 무관하다.
+EMBED_ALLOWED_EXT = ATTACHMENT_EXT | {"base"}
 VALID_STATUS = {"open", "in-progress", "hold", "closed", "active"}
 
 # `10_Areas/과업심의/`의 **심의 서식** 판별 (2026-08-02 사용자 결정).
@@ -228,11 +231,11 @@ def check(file_path, text, skip=None):
     for raw_target in re.findall(r'!\[\[([^\]]+)\]\]', text_no_code):
         target = raw_target.split("|")[0].split("#")[0].strip()
         ext = target.rsplit(".", 1)[-1].lower() if "." in target else ""
-        if ext in ATTACHMENT_EXT:
+        if ext in EMBED_ALLOWED_EXT:
             continue
         violations.append(
             f"![[{target}]] 노트 embed 사용 — 명시적 요청 없으면 노트 embed 금지, "
-            "plain [[...]] 링크 사용 (GP#2 · 첨부 파일 임베드는 예외)")
+            "plain [[...]] 링크 사용 (GP#2 · 첨부 파일·.base 임베드는 예외)")
         break
 
     # Check 1b: empty wikilink placeholder — template's `- [[ ]]` left unfilled
