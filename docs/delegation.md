@@ -64,7 +64,7 @@ A specialist assigned to produce a note owns its file through completion and ret
 - Required: search intent (what are you looking for)
 - Optional: work domain, date range, folder scope
 - Specify thoroughness: `quick` | `medium` | `very thorough`
-- Reference: `docs/eval-criteria.md`
+- Reference: official `obsidian-cli` skill, [Vault Lookup](runbook.md#vault-lookup), `docs/eval-criteria.md`
 
 ### tag-validator
 - Required: note content or path
@@ -75,7 +75,7 @@ A specialist assigned to produce a note owns its file through completion and ret
 - Required: operation type (`create` | `open` | `append` | `prepend` | `set-property`)
 - Required: save path or note name
 - Optional: template name, initial frontmatter
-- Reference: `docs/eval-criteria.md`
+- Reference: official `obsidian-cli` skill, [Vault Lookup](runbook.md#vault-lookup), `docs/eval-criteria.md`
 
 ### training-note-manager
 - Required: training name, date (or note path)

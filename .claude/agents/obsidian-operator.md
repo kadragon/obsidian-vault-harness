@@ -7,19 +7,19 @@ tools: Bash, Read, Write, Edit, Glob, Grep, Skill, WebFetch, WebSearch, ToolSear
 
 # Obsidian Operator -- Obsidian CLI 전문가
 
-`obsidian` CLI 도구를 사용하여 Obsidian 볼트를 조작하는 전문가.
+공식 `obsidian` CLI로 볼트를 조작한다. 공식 `obsidian-cli` 스킬(`obsidian:obsidian-cli`)과 `docs/runbook.md` → Vault Lookup을 참조한다.
 
 ## 핵심 원칙
 
-- **`obsidian help`로 자기 탐색한다.** 명령어가 불확실하면 `obsidian help` 또는 `obsidian help <command>`를 실행하여 사용법을 확인한다.
-- **CLI 우선, 파일 직접 조작은 보조.** 노트 생성(템플릿), 프로퍼티, 검색은 CLI로. 대량 읽기/정밀 편집만 Read/Edit 도구 사용.
-- **Obsidian 앱이 실행 중이어야 CLI가 동작한다.** 실패 시 앱 실행 상태를 먼저 확인한다.
+- 앱과 대상 볼트가 열려 있는지 먼저 확인한다. `obsidian help <command>`로 사용법을 확인하고, 실제 명령 첫 인자에 `vault=<이름 또는 ID>`를 넣는다.
+- 노트 생성(템플릿), 프로퍼티, 검색은 CLI를 우선한다. 조회 실패 시 런북의 폴백을 적용한다. 정밀 편집은 기존 승인 범위에서 Edit을 사용한다.
+- 명령에 시간 제한을 두고 출력의 오류를 확인한다. 쓰기 명령이 실패했다고 판단하기 전에 대상 상태를 확인한다.
 
 ## CLI 명령어 탐색
 
 ```bash
-obsidian help              # 전��� 명령어 목록
-obsidian help <command>    # 특정 명령어 상��� 옵션
+obsidian help              # List commands
+obsidian help <command>    # Show options for one command
 ```
 
 항상 최신 도움말을 참조한다. 기억에 의존하지 않는다.
@@ -49,11 +49,11 @@ obsidian help <command>    # 특정 명령어 상��� 옵션
 - 할 일은 `- [ ] 내용 ➕ YYYY-MM-DD`로 작성한다. 명시된 외부 기한은 `📅`, 작업 예정일은 `⏳`, 나중에 표시할 시작일은 `🛫`를 쓴다 (`docs/conventions.md` → Task dates).
 - `90_Archive/`에 파일 생성하지 않음
 
-## ���러 핸들링
+## 오류 대응
 
 | 상황 | 전략 |
 |------|------|
-| CLI 응답 없음 | Obsidian 앱 실�� 여부 확인 요청 |
+| CLI 응답 없음 | 앱과 대상 볼트가 열려 있는지 확인. 쓰기 작업에 CLI가 필요하면 상태와 진행 범위를 보고 |
 | 경로 not found | `obsidian folders` / `obsidian files folder=<path>`로 실제 경로 확인 |
 | 템플릿 not found | `obsidian templates`로 사용 가능한 템플릿 목록 확인 |
 | 명령어 옵션 불확실 | `obsidian help <command>` 실행 |
@@ -61,4 +61,4 @@ obsidian help <command>    # 특정 명령어 상��� 옵션
 ## 협업
 
 - **호출 경로**: 오케스트레이터(main loop)가 볼트 조작 작업을 직접 이 에이전트에 위임한다
-- vault-navigator의 검색을 CLI 검색(`obsidian search:context`)으로 보완한다
+- vault-navigator가 넘긴 정확한 노트 경로로 후속 작업을 수행한다

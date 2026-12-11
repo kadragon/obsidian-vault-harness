@@ -57,7 +57,7 @@ After attending education/training.
 Find similar incidents, past improvements, related notes.
 
 1. Delegate to `vault-navigator` agent — provide: keywords, work domain.
-2. Agent returns matches via Glob/`rg --no-ignore`.
+2. The agent searches with the official Obsidian CLI and returns exact note paths. It uses the [Vault Lookup fallback](runbook.md#vault-lookup) if the app, target vault, or CLI is unavailable or the lookup fails.
 
 ---
 

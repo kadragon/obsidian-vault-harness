@@ -36,7 +36,7 @@
 - `01_Inbox/reference/` 또는 `01_Inbox/scraps/`에서 대상 파일을 찾는다.
 - 단, 인라인 텍스트 입력이면 파일 탐색을 건너뛰고 제공된 텍스트와 맥락 힌트를 소스로 삼는다.
 - 파일 형식과 제목, 관련 업무 맥락을 파악한다.
-- 필요하면 `rg --no-ignore`, 기존 wiki 페이지로 관련 노트를 찾는다.
+- 필요하면 `docs/runbook.md` → Vault Lookup을 따라 관련 노트를 검색하고 기존 wiki 페이지로 범위를 좁힌다.
 
 ### 1a. durable copy 확보 (원본 삭제의 전제)
 
@@ -84,7 +84,7 @@ python3 .claude/skills/inbox-process/scripts/copy_verified.py copy \
 **인물별 처리**:
 
 1. 이름 공백 제거 → 실명 도출 (예: `"김 유 진"` → `"김유진"`)
-2. `_Wiki/entities/people/{실명}*.md` Glob으로 검색 (사번 기반 파일명이므로 와일드카드 필요):
+2. Vault Lookup으로 `_Wiki/entities/people/`에서 실명으로 파일명을 검색하고 `{실명}*.md`와 일치하는 파일을 센다.
    - **1건 발견**: 아래 3~4단계 실행.
      - **Golden Principle #1 예외**: 인사발령 처리 자체가 사용자의 명시적 요청이므로 GP#1 예외 적용. `contracts.md` §person-entity에 발령 이력 자동 누적이 명시되어 있어(`## 발령 이력은 인사발령 처리 시 자동 누적된다`), 오케스트레이터 확인 없이 갱신한다.
    - **2건+ 발견**: 동명이인 → 열린 질문으로 보고 ("어느 파일인지 확인 필요")
