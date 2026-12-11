@@ -254,7 +254,6 @@ check(not review_sections(CHANGES, "```md\n## 처리 결과\nexample\n```\n")[1]
       "result heading in a fenced example counted as a real section")
 
 
-# Exercise the same JSONL that the status judge receives from the scan.
 with tempfile.TemporaryDirectory() as d:
     root = Path(d)
     path = root / AREAS.folder / "review.md"

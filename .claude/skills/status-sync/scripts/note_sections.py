@@ -81,8 +81,8 @@ class Profile:
     name: str           # label in output (not used by orchestrator)
     folder: str          # folder to scan
     _todo: re.Pattern    # todo section
-    _context: re.Pattern # context excerpt for judge (현황 / 수정 사유)
-    _result: re.Pattern  # result section (처리 결과 / 주요 코드)
+    _context: re.Pattern
+    _result: re.Pattern
 
 
 AREAS = Profile(
