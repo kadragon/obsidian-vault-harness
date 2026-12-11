@@ -189,10 +189,10 @@ def _visible_markdown(text: str, start: int = 0, *, keep_code: bool = False) -> 
 
 
 def _todo_sections(
-    profile: Profile, text: str, visible: str, start: int = 0,
+    profile: Profile, text: str, visible: str, start: int = 0, *, legacy: bool = True,
 ) -> list[TodoSection]:
     matches = list(profile._todo.finditer(visible, start))
-    if not matches and profile._legacy_todo is not None:
+    if not matches and legacy and profile._legacy_todo is not None:
         matches = list(profile._legacy_todo.finditer(visible, start))
     return [
         TodoSection(match.start(1), match.end(1), match.group(1), text) for match in matches
@@ -200,9 +200,16 @@ def _todo_sections(
 
 
 def _has_result_text(section: str, *, skip_tasks: bool = False) -> bool:
+    in_task = False
     for line in _visible_markdown(section, keep_code=True).replace(FENCE_MASK, "").splitlines():
-        if skip_tasks and (OPEN_BOX.match(line) or DONE_BOX.match(line)):
-            continue
+        if skip_tasks:
+            # A task's indented continuation (sub-bullets, notes) belongs to the task.
+            if OPEN_BOX.match(line) or DONE_BOX.match(line):
+                in_task = True
+                continue
+            if in_task and (not line.strip() or line[0] in " \t"):
+                continue
+            in_task = False
         content = line.strip().lstrip(">").strip()
         if (content and content != "-" and not _CALLOUT_MARKER.match(content)
                 and not FENCE_LINE.fullmatch(content)):
@@ -245,15 +252,18 @@ class StatusNote:
         self.metadata = _frontmatter(text)
         self._body_start = self.metadata.body_start if self.metadata else 0
 
-    def _editable_tasks(self) -> list[TodoSection]:
+    def _editable_tasks(self, *, legacy: bool = True) -> list[TodoSection]:
         visible = _visible_markdown(self._text, self._body_start)
-        return _todo_sections(self._profile, self._text, visible, self._body_start)
+        return _todo_sections(
+            self._profile, self._text, visible, self._body_start, legacy=legacy,
+        )
 
     def has_open_tasks(self) -> bool:
         return any(section.open_count for section in self._editable_tasks())
 
     def first_task_section(self) -> TodoSection | None:
-        return next(iter(self._editable_tasks()), None)
+        # Never write into a legacy 처리 방안 section: it also holds the results.
+        return next(iter(self._editable_tasks(legacy=False)), None)
 
     def review_evidence(self) -> ReviewEvidence:
         # Scans recognize a leading BOM in the body. Edits match at source offsets.

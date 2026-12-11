@@ -357,7 +357,7 @@ with tempfile.TemporaryDirectory() as d:
     tasks_only.write_text(
         "---\nstatus: open\n---\n"
         "## 발생일 / 사용자\n\n- 2026-04-27\n\n"
-        "## 처리 방안\n\n- [x] 뷰 조건 확인\n- [x] 원인 파악\n\n"
+        "## 처리 방안\n\n- [x] 뷰 조건 확인\n- [x] 원인 파악\n\t회신 대기 중\n\n"
         "## 오류 구분\n\n- 논리 오류\n",
         encoding="utf-8",
     )
@@ -365,7 +365,7 @@ with tempfile.TemporaryDirectory() as d:
     with_result.write_text(
         "---\nstatus: open\n---\n"
         "## 🛠 오류 발생일 / 🙋 사용자\n\n- 2024-01-11\n\n"
-        "## ✔ 처리 방안\n\n- [x] 조건절 수정\n\t- YEAR, HAKGI 조건 추가해서 처리\n",
+        "## ✔ 처리 방안\n\n- [x] 조건절 수정\n\t- YEAR, HAKGI 조건 추가\n\n- 조건절 추가 후 정상 조회 확인\n",
         encoding="utf-8",
     )
     bundle = root / "review.jsonl"
@@ -378,11 +378,17 @@ with tempfile.TemporaryDirectory() as d:
           f"legacy incident with only tasks must be reviewed, not filled: {output}")
     check(output["auto_close"] == [{"path": rel(with_result)}],
           f"legacy incident with done tasks and a result must auto-close: {output}")
-    rows = [json.loads(line) for line in bundle.read_text(encoding="utf-8").splitlines()]
+    rows = ([json.loads(line) for line in bundle.read_text(encoding="utf-8").splitlines()]
+            if bundle.exists() else [])
     check(len(rows) == 1 and rows[0]["status_excerpt"] == "- 2026-04-27",
           f"legacy context missing from review bundle: {rows}")
-    check(len(rows) == 1 and rows[0]["todo_excerpt"] == "- [x] 뷰 조건 확인\n- [x] 원인 파악",
+    check(len(rows) == 1 and rows[0]["todo_excerpt"] == "- [x] 뷰 조건 확인\n- [x] 원인 파악\n\t회신 대기 중",
           f"legacy tasks missing from review bundle: {rows}")
+
+    legacy_text = tasks_only.read_text(encoding="utf-8")
+    ok, _ = apply.add_todo(tasks_only, "재확인", None)
+    check(not ok and tasks_only.read_text(encoding="utf-8") == legacy_text,
+          "add_todo wrote a task into a legacy 처리 방안 section")
 
 legacy_open = classify_body("## 처리 방안\n\n- [ ] 원인 파악\n", CHANGES)
 check(legacy_open["todo_open"] == 1 and legacy_open["bucket"] == "keep_open",
