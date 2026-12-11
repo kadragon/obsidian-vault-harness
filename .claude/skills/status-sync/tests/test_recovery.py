@@ -13,6 +13,7 @@ import pytest
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import scan
+from note_sections import AREAS, profile_for_path
 
 SPEC = importlib.util.spec_from_file_location(
     "status_apply_recovery", SCRIPTS / "apply.py"
@@ -116,10 +117,10 @@ def test_security_copy_failure_leaves_original(tmp_path, monkeypatch, capsys):
 def test_changes_profile_skips_long_symbol_prefix():
     subprocess.run(
         [sys.executable, "-c",
-         "from scan import CHANGES; "
+         "from note_sections import CHANGES, todo_sections; "
          "body = '### Todo\\n- [ ] Subheading\\n## ' + '-' * 64 + '\\n## Todo\\n- [x] Done'; "
-         "match = CHANGES.todo.search(body); "
-         "assert match.start() == body.rindex('## Todo') and match.group(1) == '\\n- [x] Done'"],
+         "section, = todo_sections(CHANGES, body); "
+         "assert body[section.body_start:section.body_end] == '\\n- [x] Done'"],
         cwd=SCRIPTS, check=True, timeout=15,
     )
 
@@ -133,7 +134,7 @@ def test_todo_examples_inside_code_fences_do_not_count(tmp_path, monkeypatch, fe
         f"## 할 일\n- [x] Example\n{fence[0] * 5}\n",
         encoding="utf-8",
     )
-    info = scan.classify(target, scan.AREAS)
+    info = scan.classify(target, AREAS)
     assert info["todo_done"] == 0
     assert scan.bucket(info) == "review"
     assert "Example" not in info["todo_excerpt"]
@@ -149,7 +150,7 @@ def test_todo_in_real_section_after_literal_fence_marker(tmp_path, monkeypatch, 
         f"## 처리 결과\nRecorded\n{fence_example}## 할일\n- [ ] Follow up\n"
     ).encode("utf-8")
     target.write_bytes(original)
-    assert scan.bucket(scan.classify(target, scan.AREAS)) == "keep_open"
+    assert scan.bucket(scan.classify(target, AREAS)) == "keep_open"
     assert apply.cmd_close(["10_Areas/note.md"]) == 1
     assert target.read_bytes() == original
 
@@ -161,7 +162,7 @@ def test_empty_level_two_heading_ends_todo_section(tmp_path, monkeypatch):
         "---\nstatus: open\n---\n## 할 일\n\n##\n- [x] Reference\n## 처리 결과\nRecorded\n",
         encoding="utf-8",
     )
-    info = scan.classify(target, scan.AREAS)
+    info = scan.classify(target, AREAS)
     assert info["todo_done"] == 0
     assert scan.bucket(info) == "review"
 
@@ -177,13 +178,13 @@ def test_empty_level_two_heading_ends_todo_section(tmp_path, monkeypatch):
 def test_close_rechecks_todos_after_scan(tmp_path, monkeypatch, capsys, folder, heading, quote, newline):
     monkeypatch.setattr(apply, "VAULT", tmp_path)
     monkeypatch.setattr(scan, "VAULT", tmp_path)
-    profile = next(p for p in scan.PROFILES if p.root.name == folder)
     body = (
         f"---\nstatus: open\n---\n## {heading}\n\n{quote}- [x] Complete\n\n"
         "## 처리 결과\n\n- Recorded result\n\n## Other\n- [ ] Outside todo section\n"
     )
 
     late = tmp_path / folder / "late.md"
+    profile = profile_for_path(late, tmp_path)
     done = late.with_name("done.md")
     late.parent.mkdir()
     for target in (late, done):

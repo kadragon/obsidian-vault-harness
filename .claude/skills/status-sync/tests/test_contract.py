@@ -22,6 +22,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve()
 SCRIPTS = HERE.parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
+from note_sections import AREAS, CHANGES, todo_sections
 VAULT = HERE.parents[4]
 TEMPLATES = VAULT / "99_Template"
 
@@ -37,9 +38,6 @@ def _load(name: str, path: Path):
 scan = _load("ss_scan", SCRIPTS / "scan.py")
 apply = _load("ss_apply", SCRIPTS / "apply.py")
 
-AREAS = next(p for p in scan.PROFILES if p.name == "areas")
-CHANGES = next(p for p in scan.PROFILES if p.name == "changes")
-
 FAILURES: list[str] = []
 
 
@@ -49,16 +47,10 @@ def check(cond: bool, msg: str) -> None:
 
 
 def classify_body(body: str, profile=AREAS) -> dict:
-    todo = profile.todo.search(body)
-    if todo:
-        t = todo.group(1)
-        open_n = len(scan.OPEN_BOX.findall(t))
-        done_n = len(scan.DONE_BOX.findall(t))
-    else:
-        open_n = done_n = 0
+    sections = list(todo_sections(profile, body))
     info = {
-        "todo_open": open_n,
-        "todo_done": done_n,
+        "todo_open": sum(section.open_count for section in sections),
+        "todo_done": sum(section.done_count for section in sections),
         "result_filled": scan._result_filled(profile.result, body),
     }
     info["bucket"] = scan.bucket(info)
@@ -243,8 +235,8 @@ with tempfile.TemporaryDirectory() as d:
     check("📅" not in new_line,
           f"add_todo invented a deadline when none was supplied: {new_line!r}")
     # new line must stay inside the callout, before the next section
-    todo_sec = AREAS.todo.search(out[out.index("# T"):])
-    check(todo_sec is not None and "신규 작업" in todo_sec.group(1),
+    todo_sec = next(todo_sections(AREAS, out[out.index("# T"):]), None)
+    check(todo_sec is not None and "신규 작업" in todo_sec.excerpt,
           "new todo escaped the 할 일 section")
 
 # ── apply.add_todo keeps an explicitly supplied weekend deadline ─────────────
