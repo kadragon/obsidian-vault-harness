@@ -82,9 +82,7 @@ class Profile:
     _todo: re.Pattern    # todo section
     _context: re.Pattern
     _result: re.Pattern
-    # Read as the todo section only when a note has no `_todo` section: old
-    # incident notes keep their tasks and results in one `처리 방안` section.
-    _legacy_todo: re.Pattern | None = None
+    _todo_fallback: re.Pattern | None = None
 
 
 AREAS = Profile(
@@ -102,7 +100,7 @@ CHANGES = Profile(
         rf"수정{HSPACE}*사유|발생{HSPACE}*정보|(?:오류{HSPACE}*)?발생일{HSPACE}*/[^\r\n]*"
     ),
     _result=_section_re_any(rf"처리{HSPACE}*결과|처리{HSPACE}*방안|주요{HSPACE}*코드"),
-    _legacy_todo=_section_re_any(rf"처리{HSPACE}*방안"),
+    _todo_fallback=_section_re_any(rf"처리{HSPACE}*방안"),
 )
 PROFILES = [AREAS, CHANGES]
 
@@ -192,8 +190,8 @@ def _todo_sections(
     profile: Profile, text: str, visible: str, start: int = 0, *, legacy: bool = True,
 ) -> list[TodoSection]:
     matches = list(profile._todo.finditer(visible, start))
-    if not matches and legacy and profile._legacy_todo is not None:
-        matches = list(profile._legacy_todo.finditer(visible, start))
+    if not matches and legacy and profile._todo_fallback is not None:
+        matches = list(profile._todo_fallback.finditer(visible, start))
     return [
         TodoSection(match.start(1), match.end(1), match.group(1), text) for match in matches
     ]
@@ -203,7 +201,6 @@ def _has_result_text(section: str, *, skip_tasks: bool = False) -> bool:
     in_task = False
     for line in _visible_markdown(section, keep_code=True).replace(FENCE_MASK, "").splitlines():
         if skip_tasks:
-            # A task's indented continuation (sub-bullets, notes) belongs to the task.
             if OPEN_BOX.match(line) or DONE_BOX.match(line):
                 in_task = True
                 continue
@@ -228,7 +225,6 @@ def _review_sections(
 
     for result in profile._result.finditer(visible):
         start, end = result.span(1)
-        # A section that also holds the tasks counts only its non-task lines.
         if _has_result_text(body[start:end], skip_tasks=start in task_starts):
             return context, True
     return context, False
@@ -262,7 +258,6 @@ class StatusNote:
         return any(section.open_count for section in self._editable_tasks())
 
     def first_task_section(self) -> TodoSection | None:
-        # Never write into a legacy 처리 방안 section: it also holds the results.
         return next(iter(self._editable_tasks(legacy=False)), None)
 
     def review_evidence(self) -> ReviewEvidence:
