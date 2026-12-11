@@ -19,7 +19,7 @@ from datetime import date, datetime
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
-from note_sections import NEWLINE, frontmatter, profile_for_path, todo_sections
+from note_sections import frontmatter, profile_for_path, todo_sections
 from windows_security import copy_file_security
 
 VAULT = Path(__file__).resolve().parents[4]
@@ -98,24 +98,7 @@ def add_todo(path: Path, todo: str, due: str | None = None) -> tuple[bool, str]:
     if due is not None and not _valid_date(due):
         return False, f"invalid due date: {due}"
     today = datetime.now().strftime("%Y-%m-%d")
-    section_body = text[section.body_start:section.body_end]
-    body = section_body.rstrip("\r\n")
-    if not body:
-        body = re.sub(r"\r\n\Z|[\r\n]\Z", "", section_body)
-    separator = (
-        NEWLINE.match(section_body, len(body))
-        or NEWLINE.search(section_body)
-        or NEWLINE.search(text)
-    )
-    newline = separator.group() if separator else "\n"
-    prefix = "> " if section.has_callout else ""
-    todo_text = NEWLINE.sub(newline, todo.strip())
-    line = f"{prefix}- [ ] {todo_text} ➕ {today}"
-    if due is not None:
-        line += f" 📅 {due}"
-    # Preserve a single blank line between the new item and the next section.
-    new_body = body + newline + line + newline * 2
-    new_text = text[:section.body_start] + new_body + text[section.body_end:]
+    new_text = section.with_added_task(todo, created_on=today, due=due)
     if new_text == text:
         return False, "no-op"
     _replace_note(path, original, new_text.encode("utf-8"))
