@@ -165,7 +165,7 @@ def test_scheduled_date_adds_period_evidence_without_changing_due(tmp_path):
     note = tmp_path / "10_Areas" / "work.md"
     note.write_text(
         "---\nstatus: open\n---\n# 작업\n## 할 일\n"
-        "1. [ ] 이번 주 작업 ⏳ 2026-12-03 📅 2027-01-05\n"
+        "1. [ ] 이번 주 작업 ⏳\u00a02026-12-03 📅 2027-01-05\n"
         "- [ ] 지난 작업일 ⏳ 2026-11-27\n"
         "- [ ] 잘못된 예정일 ⏳ 2026-02-30\n"
         "- [ ] 예정일 누락 ⏳\n",

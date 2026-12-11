@@ -1,4 +1,3 @@
-"""Task date-marker parsing and validation for Obsidian notes."""
 from __future__ import annotations
 
 from datetime import date
@@ -21,7 +20,7 @@ LEGACY_QUEUE_PATH_MARKERS = ("backlog.md", "tasks.md")
 
 def task_date(line: str, marker: str) -> tuple[str | None, date | None]:
     """Return the raw token and calendar date. An empty token marks a missing value."""
-    match = re.search(re.escape(marker) + r"(?:[ \t]+(\S+))?", line)
+    match = re.search(re.escape(marker) + r"(?:[^\S\r\n]+(\S+))?", line)
     if match is None:
         return None, None
     token = match.group(1) or ""
