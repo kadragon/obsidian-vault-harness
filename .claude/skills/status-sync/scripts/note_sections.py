@@ -13,7 +13,6 @@ LINE_END = r"(?=\r|(?<!\r)\n|\Z)"
 HSPACE = r"[^\S\r\n]"
 LEVEL_TWO = rf"##{HSPACE}+"
 LEVEL_TWO_END = rf"##(?:{HSPACE}|{LINE_END})"
-# Optional `>` prefix so checkboxes nested in a `> [!todo]` callout count too.
 OPEN_BOX = re.compile(r"^\s*>?\s*-\s*\[\s\]", re.MULTILINE)
 DONE_BOX = re.compile(r"^\s*>?\s*-\s*\[x\]", re.MULTILINE | re.IGNORECASE)
 FENCE_LINE = re.compile(r" {0,3}(`{3,}|~{3,})([^\r\n]*)")
@@ -23,7 +22,6 @@ FENCE_MASK = "\0"
 
 
 def _section_pattern(body_pat: str) -> re.Pattern:
-    # Capture the body at its original offsets for byte-preserving edits.
     return re.compile(
         rf"(?:\A\ufeff|{LINE_START}){LEVEL_TWO}{body_pat}{HSPACE}*{LINE_END}"
         rf"(.*?)(?={LINE_START}{LEVEL_TWO_END}|\Z)",
@@ -32,9 +30,6 @@ def _section_pattern(body_pat: str) -> re.Pattern:
 
 
 def _section_re(heading: str) -> re.Pattern:
-    # Match a level-2 heading whose trimmed text equals `heading` (ignoring
-    # surrounding whitespace/emoji spacing), and capture until the next `## `
-    # or EOF.
     esc = re.escape(heading).replace(r"\ ", rf"{HSPACE}+")
     return _section_pattern(esc)
 
@@ -67,8 +62,6 @@ AREAS = Profile(
 CHANGES = Profile(
     name="changes",
     folder="14_Changes",
-    # Alternations cover both the current template headings (할 일 / 수정
-    # 사유 / 처리 결과) and legacy emoji variants still in 14_Changes.
     _todo=_section_re_any(rf"할{HSPACE}*일|Todo"),
     context=_section_re_any(rf"수정{HSPACE}*사유|발생{HSPACE}*정보"),
     result=_section_re_any(rf"처리{HSPACE}*결과|처리{HSPACE}*방안|주요{HSPACE}*코드"),

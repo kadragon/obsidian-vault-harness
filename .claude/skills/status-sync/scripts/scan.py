@@ -42,7 +42,6 @@ VAULT = Path(__file__).resolve().parents[4]
 
 FM_RE = re.compile(r"\A---\n(.*?)\n---\n", re.DOTALL)
 STATUS_RE = re.compile(r"^status:\s*open\s*$", re.MULTILINE)
-# A callout marker line, after the quote prefix is stripped.
 CALLOUT_MARKER = re.compile(r"\[![^\]]+\][+-]?")
 
 EXCERPT_CHARS = 800
