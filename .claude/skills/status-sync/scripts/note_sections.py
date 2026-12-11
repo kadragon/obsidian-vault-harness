@@ -1,4 +1,4 @@
-"""Recognize status-sync note sections while retaining source offsets."""
+"""Recognize status-sync frontmatter and sections while retaining source offsets."""
 
 from __future__ import annotations
 
@@ -11,6 +11,13 @@ from pathlib import Path
 LINE_START = r"(?:\A|(?<=\n)|(?<=\r)(?!\n))"
 LINE_END = r"(?=\r|(?<!\r)\n|\Z)"
 HSPACE = r"[^\S\r\n]"
+NEWLINE = re.compile(r"(?:\r\n?|\n)")
+_FRONTMATTER = re.compile(
+    rf"\A\ufeff?---{NEWLINE.pattern}(?P<fields>.*?){NEWLINE.pattern}---{NEWLINE.pattern}",
+    re.DOTALL,
+)
+_OPEN_STATUS = re.compile(rf"{LINE_START}status:\s*open{HSPACE}*{LINE_END}")
+_MODIFIED = re.compile(rf"{LINE_START}date modified:[^\r\n]*")
 LEVEL_TWO = rf"##{HSPACE}+"
 LEVEL_TWO_END = rf"##(?:{HSPACE}|{LINE_END})"
 OPEN_BOX = re.compile(r"^\s*>?\s*-\s*\[\s\]", re.MULTILINE)
@@ -19,6 +26,31 @@ FENCE_LINE = re.compile(r" {0,3}(`{3,}|~{3,})([^\r\n]*)")
 COMMENT_START = re.compile(r" {0,3}<!--")
 PHYSICAL_LINE = re.compile(r"([^\r\n]*)(\r\n?|\n|\Z)")
 FENCE_MASK = "\0"
+
+
+@dataclass(frozen=True)
+class Frontmatter:
+    _text: str
+    _match: re.Match
+
+    @property
+    def body_start(self) -> int:
+        return self._match.end()
+
+    @property
+    def is_open(self) -> bool:
+        return _OPEN_STATUS.search(self._match["fields"]) is not None
+
+    def with_closed_status(self, modified_at: str) -> str:
+        fields = _OPEN_STATUS.sub("status: closed", self._match["fields"], count=1)
+        fields = _MODIFIED.sub(f"date modified: {modified_at}", fields, count=1)
+        start, end = self._match.span("fields")
+        return self._text[:start] + fields + self._text[end:]
+
+
+def frontmatter(text: str) -> Frontmatter | None:
+    match = _FRONTMATTER.match(text)
+    return Frontmatter(text, match) if match else None
 
 
 def _section_pattern(body_pat: str) -> re.Pattern:

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import sys
 from codecs import BOM_UTF8
 from datetime import datetime
@@ -12,6 +13,8 @@ import pytest
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
+import scan
+
 SPEC = importlib.util.spec_from_file_location(
     "status_apply_line_endings", SCRIPTS / "apply.py"
 )
@@ -36,10 +39,22 @@ def bom(request):
     return request.param
 
 
-def test_close_preserves_note_bytes(tmp_path, newline, bom):
-    path = tmp_path / "note.md"
+def test_scan_and_close_preserve_note_bytes(tmp_path, monkeypatch, capsys, newline, bom):
+    monkeypatch.setattr(scan, "VAULT", tmp_path)
+    monkeypatch.setattr(scan, "BUNDLE_PATH", tmp_path / "review.jsonl")
+    monkeypatch.setattr(sys, "argv", ["scan.py"])
+    path = tmp_path / "10_Areas" / "note.md"
+    path.parent.mkdir()
     original = NOTE.replace("- [ ] 기존", "- [x] 기존")
-    path.write_bytes(bom + original.replace("\n", newline).encode("utf-8"))
+    original_bytes = bom + original.replace("\n", newline).encode("utf-8")
+    path.write_bytes(original_bytes)
+
+    assert scan.main() == 0
+    assert json.loads(capsys.readouterr().out)["auto_close"] == [
+        {"path": str(path.relative_to(tmp_path))}
+    ]
+    assert path.read_bytes() == original_bytes
+
     with patch.object(apply, "datetime") as clock:
         clock.now.return_value = NOW
         assert apply.close_note(path) == (True, "ok")
@@ -48,6 +63,9 @@ def test_close_preserves_note_bytes(tmp_path, newline, bom):
         "date modified: 2026-01-01", "date modified: 2026-09-12 13:14:15"
     )
     assert path.read_bytes() == bom + expected.replace("\n", newline).encode("utf-8")
+
+    assert scan.main() == 0
+    assert json.loads(capsys.readouterr().out)["auto_close"] == []
 
 
 def test_add_todo_preserves_note_bytes(tmp_path, newline, bom):
