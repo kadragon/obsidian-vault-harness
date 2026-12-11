@@ -7,22 +7,26 @@ Exit 0 = contract holds.  Any AssertionError = a parser drifted from a template.
 
 Covers:
   - checkbox counting works with and without a `> ` callout prefix
-  - `_result_filled` treats an empty `> [!success]-` callout as NOT filled
+  - review section parsing treats an empty `> [!success]-` callout as NOT filled
   - bucket() classifies empty / in-progress / done-and-filled notes correctly
   - apply.add_todo inserts a `> - [ ]` line when the 할 일 section is a callout
   - every shipped template still carries its required `## ` headings
 """
 from __future__ import annotations
 import importlib.util
+import json
 import re
 import sys
 import tempfile
+from contextlib import redirect_stdout
+from io import StringIO
 from pathlib import Path
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve()
 SCRIPTS = HERE.parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-from note_sections import AREAS, CHANGES, todo_sections
+from note_sections import AREAS, CHANGES, review_sections, todo_sections
 VAULT = HERE.parents[4]
 TEMPLATES = VAULT / "99_Template"
 
@@ -51,7 +55,7 @@ def classify_body(body: str, profile=AREAS) -> dict:
     info = {
         "todo_open": sum(section.open_count for section in sections),
         "todo_done": sum(section.done_count for section in sections),
-        "result_filled": scan._result_filled(profile.result, body),
+        "result_filled": review_sections(profile, body)[1],
     }
     info["bucket"] = scan.bucket(info)
     return info
@@ -240,14 +244,39 @@ with tempfile.TemporaryDirectory() as d:
         scan.VAULT = original_vault
 
 
-check(scan._result_filled(AREAS.result, "## 처리 결과\n<!-- 안내 --> 운영 반영 완료\n"),
+check(review_sections(AREAS, "## 처리 결과\n<!-- 안내 --> 운영 반영 완료\n")[1],
       "visible result after the template comment was discarded")
-check(scan._result_filled(AREAS.result, "## 처리 결과\n<!-- 안내\n --> 운영 반영 완료\n"),
+check(review_sections(AREAS, "## 처리 결과\n<!-- 안내\n --> 운영 반영 완료\n")[1],
       "visible result after a multiline template comment was discarded")
-check(not scan._result_filled(AREAS.result, "## 처리 결과\n> ```text\n> ```\n"),
+check(not review_sections(AREAS, "## 처리 결과\n> ```text\n> ```\n")[1],
       "empty quoted code fence counted as a result")
-check(not scan._result_filled(CHANGES.result, "```md\n## 처리 결과\nexample\n```\n"),
+check(not review_sections(CHANGES, "```md\n## 처리 결과\nexample\n```\n")[1],
       "result heading in a fenced example counted as a real section")
+
+
+# Exercise the same JSONL that the status judge receives from the scan.
+with tempfile.TemporaryDirectory() as d:
+    root = Path(d)
+    path = root / AREAS.folder / "review.md"
+    path.parent.mkdir()
+    context = "실제 업무 현황\n```text\n## 섹션 안의 예제\n```\n후속 확인"
+    path.write_text(
+        "---\nstatus: open\n---\n"
+        "```md\n## 현황\n펜스 안의 예제\n```\n"
+        "<!--\n## 현황\n템플릿 주석\n-->\n"
+        f"## 현황\n{context}\n## 할 일\n- [x] 확인\n",
+        encoding="utf-8",
+    )
+    bundle = root / "review.jsonl"
+    stdout = StringIO()
+    with patch.multiple(scan, VAULT=root, BUNDLE_PATH=bundle), redirect_stdout(stdout):
+        check(scan.main() == 0, "scan did not produce a review bundle")
+    output = json.loads(stdout.getvalue())
+    check(output["review"] == [{"path": str(path.relative_to(root)), "result_filled": False}],
+          f"review bucket changed: {output}")
+    row = json.loads(bundle.read_text(encoding="utf-8"))
+    check(row["status_excerpt"] == context,
+          f"wrong context in review bundle: {row['status_excerpt']!r}")
 
 
 # ── apply.add_todo into a callout 할 일 section ─────────────────────────────
