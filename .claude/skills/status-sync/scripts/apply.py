@@ -38,41 +38,50 @@ def _resolve(rel: str) -> Path | None:
     return p
 
 
-def _replace_note(path: Path, original: bytes, updated: bytes) -> None:
-    temp = None
-    try:
-        with NamedTemporaryFile(dir=path.parent, prefix=".status-sync-", delete=False) as stream:
-            temp = Path(stream.name)
-            if os.name == "nt":
-                copy_file_security(path, temp)
-            stream.write(updated)
-            stream.flush()
-            if os.name != "nt":
-                temp.chmod(path.stat().st_mode)
-            os.fsync(stream.fileno())
-        if path.read_bytes() != original:
-            raise OSError("note changed during update; retry")
-        os.replace(temp, path)
+class _NoteEdit:
+    """Bind the parsed note to the exact bytes checked before replacement."""
+
+    def __init__(self, path: Path):
+        self._path = path
+        self._original = path.read_bytes()
+        self.note = StatusNote(self._original.decode("utf-8"), profile_for_path(path, VAULT))
+
+    def save(self, text: str) -> tuple[bool, str]:
+        path = self._path
+        updated = text.encode("utf-8")
+        if updated == self._original:
+            return False, "no-op"
         temp = None
-    finally:
-        if temp is not None:
-            temp.unlink(missing_ok=True)
+        try:
+            with NamedTemporaryFile(dir=path.parent, prefix=".status-sync-", delete=False) as stream:
+                temp = Path(stream.name)
+                if os.name == "nt":
+                    copy_file_security(path, temp)
+                stream.write(updated)
+                stream.flush()
+                if os.name != "nt":
+                    temp.chmod(path.stat().st_mode)
+                os.fsync(stream.fileno())
+            if path.read_bytes() != self._original:
+                raise OSError("note changed during update; retry")
+            os.replace(temp, path)
+            temp = None
+        finally:
+            if temp is not None:
+                temp.unlink(missing_ok=True)
+        return True, "ok"
 
 
 def close_note(path: Path) -> tuple[bool, str]:
-    original = path.read_bytes()
-    text = original.decode("utf-8")
-    note = StatusNote(text, profile_for_path(path, VAULT))
-    if note.metadata is None:
+    edit = _NoteEdit(path)
+    if edit.note.metadata is None:
         return False, "no frontmatter"
-    if not note.metadata.is_open:
+    if not edit.note.metadata.is_open:
         return False, "status is not 'open'"
-    if note.has_open_tasks():
+    if edit.note.has_open_tasks():
         return False, "unchecked todo remains"
     now = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    updated = note.metadata.with_closed_status(now)
-    _replace_note(path, original, updated.encode("utf-8"))
-    return True, "ok"
+    return edit.save(edit.note.metadata.with_closed_status(now))
 
 
 def _valid_date(value: str) -> bool:
@@ -87,20 +96,14 @@ def _valid_date(value: str) -> bool:
 
 
 def add_todo(path: Path, todo: str, due: str | None = None) -> tuple[bool, str]:
-    original = path.read_bytes()
-    text = original.decode("utf-8")
-    note = StatusNote(text, profile_for_path(path, VAULT))
-    section = note.first_task_section()
+    edit = _NoteEdit(path)
+    section = edit.note.first_task_section()
     if section is None:
         return False, "no '## 할 일' section"
     if due is not None and not _valid_date(due):
         return False, f"invalid due date: {due}"
     today = datetime.now().strftime("%Y-%m-%d")
-    new_text = section.with_added_task(todo, created_on=today, due=due)
-    if new_text == text:
-        return False, "no-op"
-    _replace_note(path, original, new_text.encode("utf-8"))
-    return True, "ok"
+    return edit.save(section.with_added_task(todo, created_on=today, due=due))
 
 
 def cmd_close(args: list[str]) -> int:
