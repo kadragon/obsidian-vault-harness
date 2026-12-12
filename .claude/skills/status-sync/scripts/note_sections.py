@@ -90,10 +90,9 @@ class Profile:
 AREAS = Profile(
     name="areas",
     folder="10_Areas",
-    _todo=_section_pattern(rf"할{HSPACE}*일"),
+    _todo=_section_re_any(rf"할{HSPACE}*일"),
     _context=_section_re("현황"),
     _result=_section_re("처리 결과"),
-    # docs/enforcement.md: `해결 방안` (often `## 🛠 해결 방안`) is an accepted 할 일 alias.
     _todo_alias=_section_re_any(rf"해결{HSPACE}*방안"),
 )
 CHANGES = Profile(

@@ -394,7 +394,10 @@ legacy_open = classify_body("## 처리 방안\n\n- [ ] 원인 파악\n", CHANGES
 check(legacy_open["todo_open"] == 1 and legacy_open["bucket"] == "keep_open",
       f"open task in legacy 처리 방안 not counted: {legacy_open}")
 
-# ── 10_Areas: 해결 방안 is a documented alias of 할 일 (docs/enforcement.md) ──
+emoji_todo = classify_body("## ✅ 할 일\n\n- [ ] 남은 작업\n\n## 🛠 해결 방안\n\n- [x] 반영\n\n"
+                           "## 처리 결과\n\n- 반영\n")
+check(emoji_todo["todo_open"] == 1 and emoji_todo["bucket"] == "keep_open",
+      f"open task under an emoji-prefixed 할 일 not counted: {emoji_todo}")
 alias_only = classify_body("## 🛠 해결 방안\n\n- [ ] 운영 검증\n\n## 처리 결과\n\n- 반영\n")
 check(alias_only["todo_open"] == 1 and alias_only["bucket"] == "keep_open",
       f"open task under 10_Areas 해결 방안 not counted: {alias_only}")
