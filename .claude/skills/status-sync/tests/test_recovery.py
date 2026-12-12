@@ -34,6 +34,26 @@ def records(report: Path) -> list[dict]:
 
 
 @pytest.mark.parametrize("command", ["close", "add-todo"])
+def test_concurrent_edit_survives_update(tmp_path, monkeypatch, capsys, command):
+    monkeypatch.setattr(apply, "VAULT", tmp_path)
+    target = note(tmp_path, "note.md")
+    target.write_bytes(target.read_bytes() + "## 할 일\n".encode())
+    concurrent = target.read_bytes() + b"Another editor's change\n"
+    fsync = os.fsync
+
+    def edit_during_flush(fd):
+        fsync(fd)
+        target.write_bytes(concurrent)
+
+    monkeypatch.setattr(apply.os, "fsync", edit_during_flush)
+    args = ["Follow up"] if command == "add-todo" else []
+    assert apply.main(["apply.py", command, "10_Areas/note.md", *args]) == 1
+    assert "note changed during update" in capsys.readouterr().out
+    assert target.read_bytes() == concurrent
+    assert not list(target.parent.glob(".status-sync-*"))
+
+
+@pytest.mark.parametrize("command", ["close", "add-todo"])
 def test_note_replace_failure_preserves_original(tmp_path, monkeypatch, capsys, command):
     monkeypatch.setattr(apply, "VAULT", tmp_path)
     rel = "10_Areas/note.md"
