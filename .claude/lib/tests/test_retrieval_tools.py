@@ -4,6 +4,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import catalog  # noqa: E402
+import due_date_rules  # noqa: E402
+from vault_path import VaultPath  # noqa: E402
 import note_rules  # noqa: E402
 import todo  # noqa: E402
 import wiki_log  # noqa: E402
@@ -64,6 +66,15 @@ def test_todo_collects_open_tasks_outside_fences(tmp_path):
     assert [r["text"] for r in todo.select(rows, today=today, days=7, undated=False, everything=False)] == ["마감 지남"]
     assert [r["text"] for r in todo.select(rows, today=today, days=10, undated=False, everything=False)] == ["마감 지남", "예정"]
     assert [r["text"] for r in todo.select(rows, today=today, days=7, undated=True, everything=False)] == ["날짜 없음"]
+
+
+def test_date_checks_and_lookup_keep_source_lines_after_quoted_fence(tmp_path):
+    rel = "10_Areas/work.md"
+    text = ("> ~~~~md\n> ~~~\n> - [ ] Example\n> ~~~~ trailing\n"
+            "> - [ ] Still hidden\n> ~~~~~\n> 1. [ ] Visible\n- [X] Done\n")
+    write(tmp_path / rel, text)
+    assert [(row["line"], row["text"]) for row in todo.collect(tmp_path)] == [(7, "Visible")]
+    assert [n for n, _ in due_date_rules.check(VaultPath(rel), text)] == [7, 8]
 
 
 # --- wiki_log ----------------------------------------------------------------

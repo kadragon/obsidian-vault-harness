@@ -25,31 +25,13 @@ from datetime import date, timedelta
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from due_date_rules import FENCE_RE, TASK_RE, task_date  # noqa: E402
+from vault_markdown import tasks  # noqa: E402
+from due_date_rules import task_date  # noqa: E402
 
 VAULT = Path(__file__).resolve().parents[2]
 ROOTS = ("10_Areas", "11_Routines", "12_Projects", "14_Changes", "20_Training", "_Wiki")
 MARKER_RE = re.compile(r"[➕📅⏳🛫✅🔁⏫🔼🔽🔺⏬]\s*(?:\d{4}-\d{2}-\d{2})?")
 TEXT_MAX = 120
-
-
-def open_tasks(text: str):
-    """Yield (line_no, line) for unchecked tasks outside code fences."""
-    fence = ""
-    for no, line in enumerate(text.splitlines(), 1):
-        m = FENCE_RE.match(line)
-        if m:
-            run, tail = m.groups()
-            if not fence:
-                fence = run
-            elif run[0] == fence[0] and len(run) >= len(fence) and not tail.strip():
-                fence = ""
-            continue
-        if fence:
-            continue
-        t = TASK_RE.match(line)
-        if t and t.group(1) == " ":
-            yield no, line
 
 
 def collect(vault: Path = VAULT, path: str | None = None) -> list[dict]:
@@ -71,13 +53,15 @@ def collect(vault: Path = VAULT, path: str | None = None) -> list[dict]:
                 text = p.read_text(encoding="utf-8", errors="ignore")
                 if "[ ]" not in text:
                     continue
-                for no, line in open_tasks(text):
-                    due = task_date(line, "📅")[1]
-                    sched = task_date(line, "⏳")[1]
+                for task in tasks(text):
+                    if task.checked:
+                        continue
+                    due = task_date(task.line, "📅")[1]
+                    sched = task_date(task.line, "⏳")[1]
                     when, kind = (due, "due") if due else ((sched, "sched") if sched else (None, ""))
-                    body = MARKER_RE.sub("", TASK_RE.sub("", line, count=1))
+                    body = MARKER_RE.sub("", task.body)
                     body = re.sub(r"\s+", " ", body).strip()[:TEXT_MAX]
-                    rows.append({"date": when, "kind": kind, "path": rel, "line": no, "text": body})
+                    rows.append({"date": when, "kind": kind, "path": rel, "line": task.number, "text": body})
     return rows
 
 

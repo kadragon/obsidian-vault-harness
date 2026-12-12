@@ -12,7 +12,8 @@ from datetime import date
 from pathlib import Path
 
 from change_naming import ISO_DATE_RE, SCREEN_ID_RE, SYSTEMS, nfc
-from note_rules import FRONTMATTER_RE, _fm_scalar, lines_outside_fences
+from note_rules import FRONTMATTER_RE, _fm_scalar
+from vault_markdown import lines_outside_fences
 from vault_path import VaultPath
 
 NOTE_ROOTS = ("10_Areas", "12_Projects", "14_Changes", "_Wiki/topics")
@@ -65,7 +66,7 @@ def extract(text: str, path: Path | None = None, domain: str = "") -> Signals:
     text = nfc(text).replace("\r\n", "\n").lstrip("\ufeff")
     framing = FRONTMATTER_RE.match(text)
     fm, body = (framing[1], text[framing.end():]) if framing else ("", text)
-    body = "\n".join(lines_outside_fences(body))
+    body = "\n".join(line for _, line in lines_outside_fences(body))
     visible = re.sub(r"<!--.*?-->", "", body, flags=re.DOTALL)
     tags = TAG_RE.findall(re.sub(r"`+[^`\n]+`+", "", visible))
     fields = {key: set() for key in SCORE}

@@ -11,6 +11,7 @@
 import re
 
 import change_naming
+from vault_markdown import lines_outside_fences
 from vault_path import HOOK_SKIP, VaultPath, filesystem_path
 
 CONCISE_MARKER = "<!-- concise-note -->"
@@ -19,7 +20,6 @@ SUMMARY_RE = re.compile(r"^>\s*\[!\w+\][+-]?\s+(한 줄 요약|개선 요약|인
 ABSTRACT_RE = re.compile(r"^>\s*\[!abstract\]")
 HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(?:[\W_]*)(.+?)\s*$")
 LIST_RE = re.compile(r"^\s*(?:[-+*]|\d+[.)])(?:[ \t]+|$)")
-FENCE_RE = re.compile(r"^\s*(?:>\s*)*(`{3,}|~{3,})(.*)$")
 TRACKER_URL = r"https?://[^\s<>()[\]]+/(?:issues|pulls?|merge_requests)/\d+(?![\w/])"
 TRACKER_LINK_RE = re.compile(rf"\[[^\]\n]+\]\({TRACKER_URL}[^)\s]*\)|<?{TRACKER_URL}[^\s>]*>?")
 DOTTED_DATE_RE = re.compile(
@@ -99,20 +99,6 @@ def change_field_problems(stem, fm):
     return out
 
 
-def lines_outside_fences(text):
-    """Yield Markdown lines outside backtick or tilde fences."""
-    fence = ""
-    for line in text.splitlines():
-        match = FENCE_RE.match(line)
-        if fence:
-            if match and match[1].startswith(fence) and not match[2].strip():
-                fence = ""
-        elif match:
-            fence = match[1]
-        else:
-            yield line
-
-
 def _more_than_one_sentence(text):
     text = re.sub(r"`[^`]+`|\[\[[^\]]+\]\]|\[[^\]]+\]\([^)]+\)|https?://\S+", "항목", text)
     def mask_date(match):
@@ -131,7 +117,7 @@ def _concise_sections(body):
     section = None
     in_summary = False
     body = re.sub(r"<!--.*?-->", "", body, flags=re.DOTALL)
-    for line in lines_outside_fences(body):
+    for _, line in lines_outside_fences(body):
         if SUMMARY_RE.match(line):
             in_summary = True
             continue

@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import date
 import re
 
+from vault_markdown import tasks
 from vault_path import HOOK_SKIP, VaultPath
 
 DATE_MARKERS = {
@@ -13,8 +14,6 @@ DATE_MARKERS = {
     "✅": "완료일",
 }
 DATE_RE = re.compile(r"\d{4}-\d{2}-\d{2}")
-TASK_RE = re.compile(r"^\s*(?:>\s*)*(?:[-*+]|\d+[.)])\s+\[([ xX])\](?=\s|$)")
-FENCE_RE = re.compile(r"^\s*(?:>\s*)*(`{3,}|~{3,})(.*)$")
 LEGACY_QUEUE_PATH_MARKERS = ("backlog.md", "tasks.md")
 
 
@@ -58,22 +57,8 @@ def check(path: VaultPath, text: str, *, skip=HOOK_SKIP) -> list[tuple[int, str]
         return []
 
     warnings = []
-    fence = ""
-    for line_no, line in enumerate(text.removeprefix("\ufeff").splitlines(), 1):
-        marker = FENCE_RE.match(line)
-        if marker:
-            run, tail = marker.groups()
-            if not fence:
-                fence = run
-            elif run[0] == fence[0] and len(run) >= len(fence) and not tail.strip():
-                fence = ""
-            continue
-        if fence:
-            continue
-        task = TASK_RE.match(line)
-        if not task:
-            continue
-
+    for task in tasks(text.removeprefix("\ufeff")):
+        line = task.line
         issues = []
         created_issue = _date_issue(line, "➕", required=True)
         if created_issue:
@@ -82,12 +67,12 @@ def check(path: VaultPath, text: str, *, skip=HOOK_SKIP) -> list[tuple[int, str]
             issue = _date_issue(line, marker, required=False)
             if issue:
                 issues.append(issue)
-        if task[1].lower() == "x":
+        if task.checked:
             completed_issue = _date_issue(line, "✅", required=True)
             if completed_issue:
                 issues.append(completed_issue)
 
         if issues:
-            warnings.append((line_no, f"  {line.strip()}\n    → 점검: {'; '.join(issues)}"))
+            warnings.append((task.number, f"  {line.strip()}\n    → 점검: {'; '.join(issues)}"))
 
     return warnings
