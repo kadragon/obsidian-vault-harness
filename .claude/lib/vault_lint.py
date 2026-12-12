@@ -39,6 +39,7 @@ import folder_rules  # noqa: E402
 import note_rules  # noqa: E402
 import tag_rules  # noqa: E402
 import validate_tag  # noqa: E402
+import vault_markdown  # noqa: E402
 import vault_path  # noqa: E402
 from vault_path import ARCHIVE_DIR, HARNESS_DIRS, HOOK_SKIP, META_FILES, VaultPath, normalize_path
 
@@ -267,7 +268,7 @@ def rules_digest():
     source = pathlib.Path(__file__).read_text(encoding="utf-8")
     rules = "".join(pathlib.Path(m.__file__).read_text(encoding="utf-8")
                     for m in (note_rules, note_rules.change_naming, vault_path,
-                              tag_rules, validate_tag, due_date_rules, folder_rules))
+                              tag_rules, validate_tag, due_date_rules, vault_markdown, folder_rules))
     return hashlib.sha256((source + rules).encode("utf-8")).hexdigest()
 
 

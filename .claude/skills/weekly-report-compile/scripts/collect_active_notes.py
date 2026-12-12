@@ -16,6 +16,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
 from due_date_rules import task_date
+from vault_markdown import lines_outside_fences
 
 AREAS = {
     "12_Projects": {"open", "active", "in-progress"},
@@ -97,22 +98,9 @@ def markdown_lines(text: str):
     """Yield visible lines with original numbers; ignore frontmatter and fenced examples."""
     fm = FRONTMATTER.match(text)
     fm_end = text[:fm.end()].count("\n") + 1 if fm else 0
-    fence = None
     section = ""
-    for number, raw in enumerate(text.splitlines(), 1):
-        if number <= fm_end:
-            continue
+    for number, raw in lines_outside_fences(text, skip_lines=fm_end):
         line = re.sub(r"^\s*(?:>\s*)+", "", raw)
-        marker = re.match(r"^\s*(`{3,}|~{3,})(.*)$", line)
-        if marker:
-            run, tail = marker.groups()
-            if fence is None:
-                fence = run
-            elif run[0] == fence[0] and len(run) >= len(fence) and not tail.strip():
-                fence = None
-            continue
-        if fence is not None:
-            continue
         heading = re.match(r"^##\s+(.+?)\s*#*\s*$", line)
         if heading:
             section = re.sub(r"^[^\w가-힣]+", "", heading.group(1)).strip()
