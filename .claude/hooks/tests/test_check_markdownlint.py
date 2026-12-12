@@ -3,7 +3,7 @@
 
 Run with: python3 .claude/hooks/tests/test_check_markdownlint.py
 Needs node and npm on PATH (skipped otherwise); the first run installs markdownlint-cli2
-into the hook's cache (MARKDOWNLINT_CACHE_DIR, default ~/.cache/knue-vault-harness).
+into a temporary cache shared by this suite.
 """
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve()
 HOOK = HERE.parents[1] / "check-markdownlint.py"
@@ -45,6 +46,16 @@ def run_hook(rel_path: str, body: str, with_config: bool = True, env: dict | Non
 
 @unittest.skipUnless(shutil.which("node") and shutil.which("npm"), "node/npm not available")
 class MarkdownlintHookTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cache = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cache.cleanup)
+        override = patch.dict(os.environ, MARKDOWNLINT_CACHE_DIR=cache.name)
+        override.start()
+        cls.addClassCleanup(override.stop)
+        # Exercise a pre-existing empty directory before any warm-cache checks.
+        cls.first_warning = run_hook("10_Areas/학사/노트.md", TABLE_GLUED)
+
     def test_obsidian_syntax_is_clean(self):
         # line-start #tags, tab-indented lists and wikilinks must not warn
         self.assertEqual(run_hook("10_Areas/학사/노트.md", CLEAN), "")
@@ -65,10 +76,7 @@ class MarkdownlintHookTest(unittest.TestCase):
         self.assertEqual(run_hook("10_Areas/학사/a.txt", TABLE_GLUED), "")
 
     def test_existing_empty_cache_dir_is_filled(self):
-        # a pre-created (empty) cache directory must not make the install look failed
-        with tempfile.TemporaryDirectory() as cache:
-            env = {**os.environ, "MARKDOWNLINT_CACHE_DIR": cache}
-            self.assertIn("MD056", run_hook("10_Areas/학사/노트.md", TABLE_GLUED, env=env))
+        self.assertIn("MD056", self.first_warning)
 
     def test_missing_install_without_npm_is_silent(self):
         # empty cache + no node/npm on PATH: skip quietly, never fail the write

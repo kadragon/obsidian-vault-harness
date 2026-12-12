@@ -61,7 +61,11 @@ Use `➕ YYYY-MM-DD` for the date a task was added and `✅ YYYY-MM-DD` when it 
 
 Add these three dates only when the corresponding date is known. The date hook
 validates the format and calendar date. The dashboard counts overdue tasks by
-their `📅` date.
+their `📅` date. Without `🛫`, deadlines appear in the preview seven weekdays
+before the deadline and become active three weekdays before it (Monday through
+Friday, including public holidays). An earlier `⏳` can activate work sooner.
+An explicit `🛫` overrides both windows and `⏳`, but never hides a due or
+overdue task. Active tasks stay visible until completed or cancelled.
 
 ## Tag System
 

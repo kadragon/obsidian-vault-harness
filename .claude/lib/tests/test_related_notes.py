@@ -5,6 +5,8 @@ import unicodedata
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "related_notes.py"
+sys.path.insert(0, str(SCRIPT.parent))
+import related_notes  # noqa: E402
 
 
 def note(vault, path, text, type_="work", fields=""):
@@ -14,7 +16,11 @@ def note(vault, path, text, type_="work", fields=""):
     return target
 
 
-def candidates(vault, draft, *args):
+def candidates(vault, draft):
+    return related_notes.rank_candidates(vault, draft, source=None, domain="", limit=10)
+
+
+def cli_candidates(vault, draft, *args):
     completed = subprocess.run(
         [sys.executable, str(SCRIPT), str(draft) if isinstance(draft, Path) else "-",
          "--vault", str(vault), *args],
@@ -42,7 +48,7 @@ def test_cli_ranks_independent_evidence_and_excludes_source(tmp_path):
     note(tmp_path, "10_Areas/학사/첨부/설명.md", "테스트팀-42")
     note(tmp_path, "10_Areas/학사/참고 문서.md", "테스트팀-42", type_="reference")
 
-    rows = candidates(tmp_path, draft)
+    rows = cli_candidates(tmp_path, draft)
     assert [row["path"] for row in rows] == [
         peer.relative_to(tmp_path).as_posix(), "_Wiki/topics/학사-운영-MOC.md",
         "14_Changes/incident/다른 화면.md",
@@ -51,7 +57,7 @@ def test_cli_ranks_independent_evidence_and_excludes_source(tmp_path):
         "screen_id", "issue_pr", "document_number", "person", "department", "domain_moc", "system"
     }
     assert rows[0]["link"] == "[[14_Changes/improvement/같은 화면]]"
-    assert candidates(tmp_path, draft, "--limit", "1") == rows[:1]
+    assert cli_candidates(tmp_path, draft, "--limit", "1") == rows[:1]
 
 
 def test_namespaces_and_years_keep_same_numbers_separate(tmp_path):
@@ -64,7 +70,7 @@ def test_namespaces_and_years_keep_same_numbers_separate(tmp_path):
     note(tmp_path, "10_Areas/학사/번호만.md", "# PATIS\nPR #45, issue #9")
     note(tmp_path, "10_Areas/다른업무/다른도메인.md", "# PATIS\nissue #9")
     note(tmp_path, "10_Areas/학사/PR과이슈.md", "# PATIS\nhttps://github.com/demo/one/issues/45")
-    result = {Path(row["path"]).stem: kinds(row) for row in candidates(tmp_path, draft)}
+    result = {Path(row["path"]).stem: kinds(row) for row in cli_candidates(tmp_path, draft)}
     assert result["번호만"]["issue_pr"] == ["issue#9"]
     for key in ("다른저장소", "다른도메인", "PR과이슈"):
         assert "issue_pr" not in result[key]
@@ -111,9 +117,6 @@ def test_system_name_followed_by_korean_particle_preserves_local_issue_match(tmp
 
 
 def test_canonically_equivalent_source_path_is_excluded(tmp_path, monkeypatch):
-    sys.path.insert(0, str(SCRIPT.parent))
-    import related_notes
-
     nfd = unicodedata.normalize("NFD", "10_Areas/학사/기존.md")
     saved = note(tmp_path, nfd, "#업무/학사")
     source = tmp_path / "10_Areas/학사/기존.md"

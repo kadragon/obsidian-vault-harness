@@ -145,3 +145,29 @@ def test_incident_summary_title_satisfies_check():
     path = "14_Changes/incident/2026/하반기/2026-12-01 PATIS hg_1 요약.md"
     assert not _summary_findings(path, text)
     assert _summary_findings(path, text.replace("> [!danger] 인시던트 요약\n> 요약.\n", ""))
+
+
+def test_deadline_windows_and_start_override(tmp_path):
+    write(tmp_path / "10_Areas/work.md",
+          "- [ ] Monday 📅 2026-12-21\n"
+          "- [ ] Sunday 📅 2026-12-20\n"
+          "- [ ] Early 🛫 2026-12-01 ⏳ 2026-12-19 📅 2026-12-21\n"
+          "- [ ] Deferred 🛫 2026-12-22 📅 2026-12-21\n"
+          "- [ ] Planned ⏳ 2026-12-14 📅 2026-12-21\n"
+          "- [ ] Later start 🛫 2026-12-22 ⏳ 2026-12-01\n"
+          "- [ ] Start only 🛫 2026-12-08\n"
+          "- [ ] Cancelled ❌ 📅 2026-12-21\n")
+    rows = todo.collect(tmp_path)
+
+    def shown(day, days=0):
+        today = date(2026, 12, day)
+        return {r["text"]: todo.status(r, today) for r in todo.select(
+            rows, today=today, days=days, undated=False, everything=False)}
+
+    assert "Monday" not in shown(9, None)
+    assert shown(10, None)["Monday"] == "next"
+    assert shown(15) == {"Early": "active", "Planned": "active", "Start only": "active"}
+    assert shown(16) == shown(19) == {**shown(15), "Monday": "active", "Sunday": "active"}
+    assert shown(20)["Sunday"] == "today"
+    assert shown(21)["Deferred"] == "today"
+    assert shown(22)["Monday"] == "late"
