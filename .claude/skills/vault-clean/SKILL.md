@@ -1,9 +1,7 @@
 ---
 name: vault-clean
 description: |
-  볼트 정리 4개 모드 — 문서 가치 점검(review) · 폴더 구조 통일+중복 제거(reorganize) · 오래된 업무노트 90_Archive 이관(archive) · 중복 후보·deadlink 점검(dedupe).
-  트리거: '아카이브 정리', '문서 점검', '가치 없는 문서', '중복 정리', '비슷한 노트', 'deadlink', '폴더 구조 통일', '오래된 노트 정리', '볼트 청소', 'cleanup'.
-  완료 업무의 status 플립은 status-sync, .sync-conflict 파일은 syncthing-conflict-resolve.
+  볼트 청소(cleanup), 문서 가치 점검, 폴더 구조 통일, 중복·비슷한 노트와 deadlink 점검, 오래된 업무 노트 아카이브 이관. 완료 처리는 status-sync, .sync-conflict는 syncthing-conflict-resolve.
 ---
 
 # Vault Cleanup

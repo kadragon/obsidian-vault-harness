@@ -1,9 +1,7 @@
 ---
 name: project-restructure
 description: |
-  길어진 `12_Projects/` 프로젝트 허브 노트(`_{프로젝트}.md`)를 단계별 노트로 나누고, 프로젝트 폴더의 파일을 번호 붙은 단계 폴더(`1. …/`~`99. 참고/`)로 정리한다. 허브에는 요약·최종 수치·단계 목록·할 일 체크박스만 남긴다.
-  트리거: "허브 노트 너무 길어", "프로젝트 노트 쪼개줘", "단계별로 md 나눠줘", "단계별 노트로 분리", "프로젝트 폴더 정리해줘", "사업 폴더 정리", "파일들 단계별로 정리", "project restructure". `check-project-hub-length.py` 훅이 허브 120줄 초과를 알리면 이 스킬을 제안한다.
-  구분: `90_Archive/`·`10_Areas/` 폴더 구조 통일과 아카이브 이관은 vault-clean. 완료 노트 status 플립은 status-sync.
+  12_Projects/의 긴 허브 노트 쪼개기, 프로젝트·사업 폴더와 파일 단계별 정리(project restructure). 허브 120줄 초과 경고 시 제안. 아카이브·10_Areas 정리는 vault-clean, 완료 상태 변경은 status-sync.
 ---
 
 # Project Restructure

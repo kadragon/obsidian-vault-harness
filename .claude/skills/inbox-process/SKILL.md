@@ -1,50 +1,21 @@
 ---
 name: inbox-process
 description: |
-  01_Inbox/ 문서를 '업무사안(action)'과 '참고자료(reference)'로 판별해 각각 10_Areas/{area}/ 업무사안 노트 또는 _Sources·_Wiki/에 반영.
-  트리거: 'inbox 처리', 'inbox 정리', 'inbox 비워줘', '01_Inbox 처리', '공문 처리', '공문 읽어줘', '받은 문서 정리', '받은 자료 정리', '수집함 처리', 'InfoBox 처리', 'scraps 처리해줘', '웹 클립 정리해줘'.
-  '문서 정리해줘'·'자료 정리해줘'·'위키에 반영해줘'는 01_Inbox/수집함 대상일 때만 해당된다.
-  inbox·공문·받은 문서·수집함·참고자료·웹 클립 처리 요청이면 '01_Inbox'를 명시하지 않아도 해당된다. 발신 공문 작성은 knue-gongmun-draft.
+  01_Inbox 처리·정리·비우기. 받은 공문·업무 요청은 action, 참고자료·수집함(InfoBox)·scraps 웹 클립은 reference로 처리한다. Inbox 명시 없이도 해당하며 일반 문서 정리·위키 반영은 수집함 대상일 때만 쓴다. 발신은 knue-gongmun-draft.
 ---
 
 # Inbox 처리 오케스트레이터
 
-`01_Inbox/` 처리를 오케스트레이션한다. 기본 파일 처리는 두 워커에 위임한다:
-
-- **action 갈래** (공문·업무요청) → `inbox-action-worker`
-- **reference 갈래** (참고자료·수집물·웹 클립) → `inbox-reference-worker`
-
-오케스트레이터가 하는 일: 스캔, 루트 triage, 선례 수집, Grill, 디스패치, 태그 확정, 품질 게이트, 일괄 삭제, 최종 보고. 명확한 단일 인라인·`.txt`·`.md` 건은 같은 갈래 절차를 메인에서 직접 실행할 수 있다. OCR·배치·모호한 건은 워커로 보낸다.
-
-워커는 서브에이전트라 사용자 대화·다른 에이전트 호출을 못 한다. vault-navigator·tag-validator·incident-analyst·improvement-planner 호출과 모든 사용자 확인은 오케스트레이터 몫이고, 워커는 후보 태그·열린 질문·삭제 권고를 보고로만 돌려준다.
-
 ## 범위 선택과 실행 경로
 
-- 기본 범위는 `전체`(루트·`action/`·`reference/`·`scraps/`)다. 범위를 묻지 않는다. 한 번만 스캔해 건수를 보고하고 그 목록을 끝까지 처리한다. 중간에 재승인·재스캔을 요구하지 않는다.
-- 파일·폴더·`action/`·`reference/`·`scraps/`를 지정하면 지정 대상만 처리한다. 전체 Inbox를 다시 훑거나 이미 확정한 triage를 반복하지 않는다.
-- 요청 하단에 덧붙인 텍스트(공문 내용·메모·업무 요청)는 처리 목록에 인라인 항목으로 추가한다. Inbox 파일 처리를 대체하지 않고 함께 처리한다. 텍스트가 범위 지정(파일·폴더명)이면 위 규칙대로 범위로 쓴다.
-- 인라인 텍스트 또는 내용이 분명한 단일 `.txt`·`.md`는 메인이 해당 action/reference 절차를 그대로 수행할 수 있다. 파일 탐색·첨부 복사·원본 삭제 단계만 해당 입력에 맞게 건너뛴다.
-- 여러 건·하위 폴더·OCR/스캔·`.hwpx`/`.hwp` 해석·분류가 모호한 건은 워커에 보낸다. 워커는 사용자에게 묻거나 다른 에이전트를 호출하지 않는다.
-- 여기서 처리 목록과 실행 주체(메인 또는 워커)를 확정하고 이후 단계에서 유지한다. 메인 실행도 해당 갈래의 references 절차와 5단계 게이트를 따른다.
-
-## 디렉터리 구조
-
-```
-01_Inbox/
-├── action/        # 확신 있는 action → inbox-action-worker
-├── reference/     # 확신 있는 reference → inbox-reference-worker
-├── scraps/        # 웹 클립 수집함 → reference 갈래와 동일
-└── (root)         # 분류 모호 → 오케스트레이터가 triage 후 하위 이동
-```
+- 기본은 전체(루트·`action/`·`reference/`·`scraps/`). 파일·폴더를 지정하면 그 대상만 처리한다. “공문만”은 action, “자료만”·“수집함·InfoBox”는 reference, “웹 클립”·“scraps”는 scraps만 처리한다.
+- 요청 아래 붙인 공문·메모·업무 요청은 파일과 함께 처리할 인라인 항목이다. 파일·폴더명으로 범위를 지정한 경우는 제외한다.
+- 명확한 단일 인라인·`.txt`·`.md`는 메인이 같은 갈래 절차와 5단계 게이트를 수행할 수 있다. 여러 건·하위 폴더·OCR/스캔·HWP/HWPX 해석·모호한 건은 갈래별 워커에 보낸다. 확정한 목록과 실행 주체를 유지한다.
+- 사용자 확인과 vault-navigator·tag-validator·incident-analyst·improvement-planner 호출은 메인만 한다. 워커는 후보 태그·열린 질문·삭제 권고를 보고한다.
 
 ## 사전 확인: 인라인 텍스트 입력
 
-사용자가 텍스트를 직접 준 경우(공문 내용·메모·업무 요청). 트리거 문구 아래에 덧붙인 텍스트도 같다 — Inbox 파일과 같은 실행에서 함께 처리한다:
-
-- `.txt` 파일을 만들지 않는다.
-- 텍스트를 바로 action/reference로 분류한다 (`references/dispatch-guide.md` §분류 힌트).
-- 인라인 항목은 파일 스캔·이동 없이 §Grill 게이트를 거친 뒤, 위에서 확정한 실행 주체가 해당 갈래를 처리한다. 이 생략은 인라인 항목에만 적용한다 — Inbox 파일 대상은 1단계 스캔부터 그대로 진행한다. 워커 실행일 때만 `dispatch-guide.md` §인라인 텍스트 프롬프트를 쓴다.
-- 삭제할 원본이 없다.
+`references/dispatch-guide.md` §분류 힌트로 action/reference를 정하고 Grill을 거친다. 인라인 항목만 파일 생성·스캔·이동·첨부 복사·원본 삭제를 생략한다. 워커 실행 시에만 같은 문서의 인라인 텍스트 프롬프트를 쓴다.
 
 ## Grill 게이트 (모호성 해소)
 
@@ -69,16 +40,7 @@ description: |
 
 `01_Inbox/`가 없으면 "01_Inbox 폴더가 없습니다. 생성할까요?" 묻고 종료.
 
-지정 범위만 Glob으로 스캔한다. 지정이 없으면 네 영역 전체를 스캔한다: 루트(파일만), `action/`(바로 아래 폴더·단독 파일 각각이 업무 단위, 빈 폴더 무시), `reference/`, `scraps/`. 파일 대상과 덧붙인 텍스트가 모두 비면 알리고 종료한다. 건수만 보고하고 묻지 않고 진행한다:
-
-```
-01_Inbox 스캔 결과 (전체 처리):
-- 루트: 2건 (분류 필요)
-- action/: 1건
-- reference/: 3건
-- scraps/: 12건
-- 덧붙인 텍스트: 1건
-```
+지정 범위만 Glob으로 한 번 스캔한다. 루트는 파일만, action은 바로 아래 폴더·단독 파일을 각각 한 건으로 센다(빈 폴더 제외). 파일과 인라인 모두 비면 알리고 종료한다. 영역별·인라인 건수만 보고하고 재승인·재스캔·확정된 분류 반복 없이 진행한다.
 
 ## 2단계: 루트 Triage (루트 파일이 있을 때만)
 
@@ -106,6 +68,8 @@ description: |
 ## 4단계: Reference 갈래 디스패치
 
 `reference/`·`scraps/` 중 확정된 범위의 파일만 하나의 목록으로 합친다. 메인 실행이면 `references/reference-branch.md`를 읽고 직접 처리하고, 워커 실행이면 `dispatch-guide.md` 프롬프트로 `inbox-reference-worker`를 호출한다.
+
+두 갈래의 PDF 분류·읽기·OCR은 `references/pdf-reading.md`를 따른다.
 
 **병렬 실행**: 3·4단계 모두 워커 실행 대상이면 두 Agent 호출을 한 메시지에 담아 병렬로 보낸다.
 
@@ -160,18 +124,3 @@ description: |
 - Golden Principle #1 — 기존 노트 본문 수정은 사용자 확인 후.
 - 위키링크는 `[[노트명]]`. embed `!`는 명시 요청 시만.
 - 워커의 열린 질문은 묵살하지 않고 사용자에게 보고한다.
-
-## 트리거 해석
-
-- 텍스트 직접 붙여넣기 → §사전 확인. `.txt` 생성 금지.
-- 파일명 명시 → 해당 갈래만. "action만"·"공문만" → action, "reference만"·"자료만"·"수집함·InfoBox" → reference, "scraps"·"웹 클립" → `scraps/`만 reference 갈래로.
-- 지시가 없으면 전체 처리. 스캔 건수만 보고하고 묻지 않는다.
-- 트리거 아래 덧붙인 텍스트 → Inbox 파일과 함께 인라인 항목으로 처리(§사전 확인).
-
-## 참고 자료
-
-- `references/dispatch-guide.md` — triage 읽기 방법, 분류 힌트, 워커 호출 프롬프트, 최종 보고 형식
-- `references/action-branch.md` — action 워커 절차 (워커가 읽음)
-- `references/reference-branch.md` — reference 워커 절차 (워커가 읽음)
-- `references/pdf-reading.md` — PDF 분류·읽기·OCR 절차 (두 워커 공통)
-- `references/cleanup-manifest.md` — 완료 원본 자동 삭제 manifest·실행·보류 계약

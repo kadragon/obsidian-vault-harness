@@ -22,10 +22,12 @@ Exit: 0 = every file passed · 1 = at least one failed · 2 = nothing was checke
 """
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -64,19 +66,24 @@ def main(argv: list[str]) -> int:
     if not files:
         print("ERROR: no test files matched; nothing was checked", file=sys.stderr)
         return 2
-    failed: list[str] = []
-    for path in files:
-        rel = path.relative_to(ROOT) if path.is_relative_to(ROOT) else path
-        proc = subprocess.run(command(path, uv), cwd=ROOT, capture_output=True,
+
+    def run_file(path: Path) -> subprocess.CompletedProcess:
+        return subprocess.run(command(path, uv), cwd=ROOT, capture_output=True,
                               text=True, encoding="utf-8", errors="replace")
-        if proc.returncode == 0:
-            print(f"PASS {rel}")
-        else:
-            failed.append(str(rel))
-            print(f"FAIL {rel} (exit {proc.returncode})")
-            tail = (proc.stdout + proc.stderr).strip().splitlines()[-25:]
-            print("\n".join("    " + line for line in tail))
-    print(f"\n{len(files) - len(failed)}/{len(files)} files passed")
+
+    # Each child may itself spawn Git, Node or Python. Bound fan-out on large hosts.
+    failed = 0
+    with ThreadPoolExecutor(max_workers=min(4, os.cpu_count() or 1)) as pool:
+        for path, proc in zip(files, pool.map(run_file, files)):
+            rel = path.relative_to(ROOT) if path.is_relative_to(ROOT) else path
+            if proc.returncode:
+                failed += 1
+                print(f"FAIL {rel} (exit {proc.returncode})")
+                tail = (proc.stdout + proc.stderr).strip().splitlines()[-25:]
+                print("\n".join("    " + line for line in tail))
+            else:
+                print(f"PASS {rel}")
+    print(f"\n{len(files) - failed}/{len(files)} files passed")
     return 1 if failed else 0
 
 

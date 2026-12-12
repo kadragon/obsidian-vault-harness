@@ -1,9 +1,7 @@
 ---
 name: status-sync
 description: |
-  할 일이 모두 끝났는데 frontmatter가 `status: open`인 10_Areas/·14_Changes/ 노트를 찾아 `closed`로 동기화.
-  트리거: "완료된 업무 정리", "status 동기화", "open 상태 노트 정리", "진행중인데 끝난 거", "업무사안 상태 확인", "개선 상태 닫기".
-  아카이브 이동·중복 정리는 vault-clean.
+  완료된 업무 정리·상태 확인·status 동기화. 10_Areas/·14_Changes/에서 할 일이 끝난 open 노트를 찾아 closed로 전환한다. 아카이브·중복 정리는 vault-clean.
 ---
 
 # Status Sync

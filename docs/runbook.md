@@ -35,7 +35,7 @@ Find candidates from metadata first, then read only the notes you pick.
 
    `90_Archive/` is excluded unless `--archive` is given or `--path` starts with it. Exit 1 means no match.
 
-2. **Open tasks** — `python3 .claude/lib/todo.py` lists overdue plus next-7-day tasks (📅 due, ⏳ scheduled). Use `--days N`, `--path <folder>`, `--undated` or `--all`. This replaces reading `_Wiki/대시보드.md`, which is dataviewjs and renders only in Obsidian.
+2. **Open tasks** — `python3 .claude/lib/todo.py` lists active and overdue tasks, deadlines within seven weekdays and planned work within seven calendar days (📅 due, ⏳ scheduled, 🛫 start). Use `--days 0` for active and overdue tasks only. Use `--days N`, `--path <folder>`, `--undated` or `--all`. This replaces reading `_Wiki/대시보드.md`, which is dataviewjs and renders only in Obsidian.
 
 3. **Body text** — use Grep/Glob (ripgrep) directly. `.ignore` re-includes notes that `.gitignore` hides and leaves out `90_Archive/`, `.obsidian/`, `.trash/` and `.stversions/`; pass `90_Archive` as the search path to include it. `--no-ignore` is no longer needed. The official [Obsidian CLI](https://obsidian.md/help/cli) (`obsidian:obsidian-cli` skill) adds backlinks, properties and `search:context` when the app and vault are open:
 
@@ -197,16 +197,17 @@ cd /c/Dev/workspace_knue/patis && ./tools/db/db-query.sh --csv --out auto "SELEC
 Run every `.claude/**/tests/test_*.py` before closing a harness change:
 
 ```bash
-python3 .claude/lib/run_tests.py            # all 21 files
+python3 .claude/lib/run_tests.py            # full suite
 python3 .claude/lib/run_tests.py .claude/skills/gwaeop-round-manage   # one asset
 ```
 
-Each file runs in its own subprocess under `uv run --with-requirements .claude/lib/requirements-test.txt`,
+Up to four files run concurrently, each in its own subprocess under `uv run --with-requirements .claude/lib/requirements-test.txt`,
 so third-party imports (`bs4`·`pypdf`·`openpyxl`·`xlrd`) resolve without touching the system
 Python. Do not run pytest-style files with bare `python3 <file>`: a file without `__main__` runs
 nothing and exits 0. The runner picks pytest for those. Exit 0 = all passed · 1 = a file failed ·
 2 = nothing checked (no `uv`, no match). A new test dependency goes in `requirements-test.txt`.
-CI (`.github/workflows/tests.yml`) runs the same command on push to `main` and on PRs. Notes are
+CI (`.github/workflows/tests.yml`) runs the same command on push to `main` and on PRs.
+New pushes to a PR cancel its superseded run. Notes are
 not published, so a test must pass with tracked files only — `99_Template/` is tracked for
 `status-sync/tests/test_contract.py`; a test that reads real notes belongs outside CI.
 

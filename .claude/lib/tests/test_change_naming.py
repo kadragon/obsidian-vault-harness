@@ -3,10 +3,12 @@
 import json
 import os
 import pathlib
+import runpy
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 LIB = pathlib.Path(__file__).resolve().parents[1]
 ROOT = LIB.parents[1]
@@ -130,18 +132,14 @@ class FolderHookRule4(unittest.TestCase):
         self.assertEqual(self.hook(path, tool="Edit"), "")
         self.assertEqual(self.hook(path, tool=None), "")
 
-    def test_hook_delegates_to_change_naming_without_own_filename_regex(self):
-        hook = HOOK.read_text(encoding="utf-8")
-        rules = (HOOK.parent.parent / "lib" / "folder_rules.py").read_text(encoding="utf-8")
-        self.assertIn("folder_rules.check(", hook)
-        self.assertIn("change_naming.parse_name(", rules)
-        for src in (hook, rules):
-            self.assertNotIn("오류 처리", src)
-            self.assertNotIn(r"\d{4}-\d{2}-\d{2}", src)
-
     def test_new_names_pass_including_folder_note(self):
-        self.assertEqual(self.hook("C:/V/14_Changes/incident/2026/하반기/2026-11-20 PATIS hl_3020701_u 저장 오류.md"), "")
+        path = "C:/V/14_Changes/incident/2026/하반기/2026-11-20 PATIS hl_3020701_u 저장 오류.md"
+        self.assertEqual(self.hook(path), "")
         self.assertEqual(self.hook("C:/V/14_Changes/improvement/2024/상반기/2024-01-26 PATIS 점검/_2024-01-26 PATIS 점검.md"), "")
+        # The same name must warn if the shared parser stops accepting it.
+        check = runpy.run_path(str(HOOK))["check"]
+        with patch.object(cn, "parse_name", return_value=None):
+            self.assertIn("파일명 규칙 위반", check(path, "Write") or "")
 
 
 class NoteRulesCheck6(unittest.TestCase):

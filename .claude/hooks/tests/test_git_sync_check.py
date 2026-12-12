@@ -54,14 +54,19 @@ def run_hook(repo: Path) -> str:
 
 
 class GitSyncHookTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        seed = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(seed.cleanup)
+        cls.seed = Path(seed.name)
+        git(cls.seed, "init", "-q", "-b", "main")
+        commit_file(cls.seed, "a.md", "v1\n", "init")
+
     def setUp(self) -> None:
         self.tmp = Path(tempfile.mkdtemp())
         self.origin = self.tmp / "origin.git"
-        git(self.tmp, "init", "-q", "--bare", "-b", "main", str(self.origin))
+        git(self.tmp, "clone", "-q", "--bare", str(self.seed), str(self.origin))
         self.here = self.clone("here")
-        commit_file(self.here, "a.md", "v1\n", "init")
-        git(self.here, "push", "-q", "origin", "main")
-        self.other = self.clone("other")
 
     def tearDown(self) -> None:
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -72,6 +77,7 @@ class GitSyncHookTests(unittest.TestCase):
         return path
 
     def push_from_other_and_sync_files(self) -> None:
+        self.other = self.clone("other")
         commit_file(self.other, "a.md", "v2\n", "other edit")
         git(self.other, "push", "-q", "origin", "main")
         shutil.copyfile(self.other / "a.md", self.here / "a.md")
@@ -119,10 +125,11 @@ class GitSyncHookTests(unittest.TestCase):
         git(self.here, "remote", "set-url", "origin", str(self.tmp / "missing.git"))
         self.assertIn("fetch 실패", run_hook(self.here))
 
+
+class NonRepoTests(unittest.TestCase):
     def test_non_repo_is_silent(self) -> None:
-        plain = self.tmp / "plain"
-        plain.mkdir()
-        self.assertEqual(run_hook(plain), "")
+        with tempfile.TemporaryDirectory() as plain:
+            self.assertEqual(run_hook(Path(plain)), "")
 
 
 if __name__ == "__main__":
