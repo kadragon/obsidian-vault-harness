@@ -394,6 +394,32 @@ legacy_open = classify_body("## 처리 방안\n\n- [ ] 원인 파악\n", CHANGES
 check(legacy_open["todo_open"] == 1 and legacy_open["bucket"] == "keep_open",
       f"open task in legacy 처리 방안 not counted: {legacy_open}")
 
+emoji_todo = classify_body("## ✅ 할 일\n\n- [ ] 남은 작업\n\n## 🛠 해결 방안\n\n- [x] 반영\n\n"
+                           "## 처리 결과\n\n- 반영\n")
+check(emoji_todo["todo_open"] == 1 and emoji_todo["bucket"] == "keep_open",
+      f"open task under an emoji-prefixed 할 일 not counted: {emoji_todo}")
+alias_only = classify_body("## 🛠 해결 방안\n\n- [ ] 운영 검증\n\n## 처리 결과\n\n- 반영\n")
+check(alias_only["todo_open"] == 1 and alias_only["bucket"] == "keep_open",
+      f"open task under 10_Areas 해결 방안 not counted: {alias_only}")
+both = StatusNote("## 할 일\n\n- [x] 반영\n\n## 해결 방안\n\n- [ ] 운영 검증\n", AREAS)
+both_evidence = both.review_evidence()
+check(both_evidence.todo_open == 1 and both_evidence.todo_done == 1
+      and both_evidence.todo_excerpt == "- [x] 반영\n\n- [ ] 운영 검증",
+      f"해결 방안 beside 할 일 not read as tasks: {both_evidence}")
+
+with tempfile.TemporaryDirectory() as d:
+    vault = Path(d).resolve()
+    f = vault / "10_Areas" / "alias.md"
+    f.parent.mkdir()
+    alias_text = ("---\nstatus: open\n---\n\n## 🛠 해결 방안\n\n- [ ] 운영 검증\n\n"
+                  "## 처리 결과\n\n- 반영\n")
+    f.write_text(alias_text, encoding="utf-8")
+    with patch.object(apply, "VAULT", vault), redirect_stdout(StringIO()):
+        close_rc = apply.main(["apply.py", "close", "10_Areas/alias.md"])
+        todo_rc = apply.main(["apply.py", "add-todo", "10_Areas/alias.md", "재확인"])
+    check(close_rc == 1 and todo_rc == 1 and f.read_text(encoding="utf-8") == alias_text,
+          "apply changed a note whose open task sits under 해결 방안")
+
 # ── every shipped template keeps its required headings ─────────────────────
 REQUIRED = {
     "_업무사안.md": ["## 현황", "## 할 일", "## 처리 결과"],
