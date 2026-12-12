@@ -95,7 +95,7 @@ description: |
 ## Step 4: 보완요구 메일 초안
 
 파일 형식과 본문 원칙 상세는 `references/mail-template.md`를 따른다.
-문체 톤은 knue-gongmun-draft Step 4.5(문체 감사 게이트)를 준용한다 — `~합니다`체 존대,
+문체 톤은 `gongmun-draft` Step 4(문체·표기 감사)를 준용한다 — `~합니다`체 존대,
 판정 용어(검수 부적합 등)는 메일에 쓰지 않는다.
 
 ---

@@ -100,12 +100,14 @@ def select(rows, *, today: date, days: int | None, undated: bool, everything: bo
     picked = []
     for row in rows:
         state = status(row, today)
+        planned = row["start"] or row["scheduled"]
         if state in ("late", "today", "active"):
             picked.append(row)
-        elif days is None and row["kind"] == "due":
-            if state == "next":
-                picked.append(row)
-        elif days != 0 and row["date"] and row["date"] <= horizon:
+        elif planned and planned <= horizon:
+            picked.append(row)
+        elif days is None and state == "next":
+            picked.append(row)
+        elif days and row["kind"] == "due" and row["date"] <= horizon:
             picked.append(row)
     return picked
 

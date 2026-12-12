@@ -171,3 +171,19 @@ def test_deadline_windows_and_start_override(tmp_path):
     assert shown(20)["Sunday"] == "today"
     assert shown(21)["Deferred"] == "today"
     assert shown(22)["Monday"] == "late"
+
+
+def test_preview_checks_planned_dates_even_with_a_distant_deadline(tmp_path):
+    write(tmp_path / "10_Areas/work.md",
+          "- [ ] Start 🛫 2026-12-14 📅 2026-12-31\n"
+          "- [ ] Scheduled ⏳ 2026-12-19 📅 2026-12-31\n"
+          "- [ ] Deferred 🛫 2026-12-20 ⏳ 2026-12-14 📅 2026-12-31\n")
+    rows = todo.collect(tmp_path)
+
+    def shown(days):
+        return {r["text"] for r in todo.select(
+            rows, today=date(2026, 12, 12), days=days, undated=False, everything=False)}
+
+    assert shown(None) == shown(7) == {"Start", "Scheduled"}
+    assert shown(2) == {"Start"}
+    assert shown(0) == set()
