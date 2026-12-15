@@ -20,7 +20,7 @@
 .obsidian/workspace
 .obsidian/workspace*.json
 .obsidian/plugins/*/data*.json
-.obsidian/plugins/*/states.json
+.obsidian/plugins/*/**/states.json
 .obsidian/plugins/*/**/cache/
 .obsidian/plugins/*/**/cache.*
 .obsidian/plugins/smart-connections/
@@ -46,6 +46,8 @@ __pycache__/
 .venv/
 node_modules/
 *.tmp
+*.part
+*.homepage-tmp
 .collection.lock
 .status-sync-*
 .dispatch-*
