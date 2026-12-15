@@ -6,6 +6,8 @@ description: |
 
 # Syncthing Conflict Cleanup
 
+전환 기간에만 유지한다. Syncthing 종료 후 제거한다. Git 병합 충돌은 `docs/vault-sync.md`를 따른다.
+
 Syncthing이 충돌을 감지하면 원본 파일 옆에
 `{base}.sync-conflict-{YYYYMMDD}-{HHMMSS}-{DEVICEID}.{ext}` 형식의 파일을 생성한다.
 이 스킬은 그 파일들을 안전하게 찾아 정리한다.

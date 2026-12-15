@@ -79,7 +79,7 @@ Agent(
 
 ### Step 4: 사용자 승인 시 삭제 실행 (.trash 이동)
 
-**`rm -rf` 금지.** 볼트 노트는 git-ignore 대상이라 hard delete는 복구 불가하다. 삭제는 `reorg_archive.py purge`로 위임하면 `<볼트>/.trash/<타임스탬프>/`로 **이동**(복구 가능)한다. dry-run이 기본이며 `--apply`로 실제 실행한다.
+**`rm -rf` 금지.** 커밋 전 변경은 Git에서 복구할 수 없다. 삭제는 `reorg_archive.py purge`로 위임하면 `<볼트>/.trash/<타임스탬프>/`로 **이동**(복구 가능)한다. dry-run이 기본이며 `--apply`로 실제 실행한다.
 
 승인된 삭제 후보 폴더마다:
 

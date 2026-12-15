@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Regression tests for the SessionStart git-sync hook.
 
-Simulates two machines sharing one origin, where the working tree reaches the
-second machine by file copy (Syncthing) instead of git.
+Simulates two independent clones sharing one origin.
 
 Run with: python3 .claude/hooks/tests/test_git_sync_check.py
 """
@@ -76,40 +75,43 @@ class GitSyncHookTests(unittest.TestCase):
         git(self.tmp, "clone", "-q", str(self.origin), str(path))
         return path
 
-    def push_from_other_and_sync_files(self) -> None:
+    def push_from_other(self) -> None:
         self.other = self.clone("other")
         commit_file(self.other, "a.md", "v2\n", "other edit")
         git(self.other, "push", "-q", "origin", "main")
-        shutil.copyfile(self.other / "a.md", self.here / "a.md")
 
     def test_in_sync_is_silent(self) -> None:
         self.assertEqual(run_hook(self.here), "")
 
-    def test_behind_resets_mixed_and_keeps_files(self) -> None:
-        self.push_from_other_and_sync_files()
+    def test_behind_warns_and_keeps_head_index_and_files(self) -> None:
+        self.push_from_other()
         message = run_hook(self.here)
-        self.assertIn("reset --mixed", message)
-        self.assertEqual(git(self.here, "rev-parse", "HEAD"), git(self.here, "rev-parse", "origin/main"))
+        self.assertIn("뒤처짐", message)
+        self.assertNotIn("reset", message)
+        self.assertNotEqual(git(self.here, "rev-parse", "HEAD"), git(self.here, "rev-parse", "origin/main"))
         self.assertEqual(git(self.here, "status", "--porcelain"), "")
-        self.assertEqual((self.here / "a.md").read_text(encoding="utf-8"), "v2\n")
+        self.assertEqual((self.here / "a.md").read_text(encoding="utf-8"), "v1\n")
 
-    def test_behind_lists_files_that_differ_from_remote(self) -> None:
-        self.push_from_other_and_sync_files()
+    def test_behind_preserves_unsaved_draft(self) -> None:
+        self.push_from_other()
         (self.here / "a.md").write_text("local draft\n", encoding="utf-8")
         message = run_hook(self.here)
-        self.assertIn("a.md", message)
+        self.assertIn("뒤처짐", message)
         self.assertEqual((self.here / "a.md").read_text(encoding="utf-8"), "local draft\n")
 
     def test_behind_with_staged_changes_does_not_reset(self) -> None:
         before = git(self.here, "rev-parse", "HEAD")
-        self.push_from_other_and_sync_files()
+        self.push_from_other()
+        (self.here / "a.md").write_text("staged draft\n", encoding="utf-8")
         git(self.here, "add", "a.md")
+        index = git(self.here, "write-tree")
         message = run_hook(self.here)
         self.assertIn("스테이징", message)
+        self.assertEqual(git(self.here, "write-tree"), index)
         self.assertEqual(git(self.here, "rev-parse", "HEAD"), before)
 
     def test_diverged_warns_without_reset(self) -> None:
-        self.push_from_other_and_sync_files()
+        self.push_from_other()
         commit_file(self.here, "b.md", "local\n", "local commit")
         before = git(self.here, "rev-parse", "HEAD")
         message = run_hook(self.here)
@@ -117,7 +119,7 @@ class GitSyncHookTests(unittest.TestCase):
         self.assertEqual(git(self.here, "rev-parse", "HEAD"), before)
 
     def test_other_branch_is_silent(self) -> None:
-        self.push_from_other_and_sync_files()
+        self.push_from_other()
         git(self.here, "checkout", "-q", "-b", "feat/x")
         self.assertEqual(run_hook(self.here), "")
 

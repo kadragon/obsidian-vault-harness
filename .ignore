@@ -1,16 +1,5 @@
-# ripgrep-only re-include (Claude Code Grep/Glob, Codex rg).
-# .gitignore ignores everything because notes are not tracked; rg reads this file
-# after .gitignore, so notes become searchable while git stays unchanged.
-!*/
-!*.md
-!*.base
+# ripgrep-only exclusions in addition to .gitignore. Notes and bases are
+# tracked normally. Pass 90_Archive explicitly to search the archive.
 .git/
 .obsidian/
-.stversions/
-.stfolder/
-.trash/
-.worktrees/
-.claude/.cache/
-tmp/
 90_Archive/
-*.sync-conflict-*

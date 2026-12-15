@@ -248,8 +248,7 @@ class BareWrapperSweepTest(unittest.TestCase):
                              rows[0].suggested)
 
     def test_occupied_flatten_target_is_flagged(self):
-        """A manual `mv` onto an existing note would destroy it (notes are
-        gitignored — no undo), so the collision must be reported."""
+        """Report collisions before a manual move can overwrite local edits."""
         with tempfile.TemporaryDirectory() as tmp:
             areas = self._areas(tmp)
             area = areas / "학사"

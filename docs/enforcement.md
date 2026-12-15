@@ -19,7 +19,7 @@ Notes-only vault — no git pre-commit / CI layer. Only Claude Code PostToolUse 
 | 하네스 파일의 맨 `python` 호출 (검사 무력화) | `check-bare-python.py` PostToolUse hook + `--sweep` 전수 스캔 (mechanical) | Shell-enforced (2026-08-02) |
 | 프로젝트 허브 노트 비대 (`12_Projects/…/{폴더}/_{폴더}.md` > 120줄) | `check-project-hub-length.py` PostToolUse `Write\|Edit` hook → `project-restructure` 스킬 제안 (mechanical, warning-only) | Shell-enforced (2026-09-28) |
 | 마크다운 문법 (표 깨짐·끝 공백·코드블록 언어 등) | `check-markdownlint.py` PostToolUse `Write\|Edit` hook → 고정 버전 로컬 설치본(`~/.cache/knue-vault-harness/markdownlint-cli2-0.17.2`, 최초 1회 자동 설치) 단건, 규칙은 `.markdownlint-cli2.jsonc` Obsidian 화이트리스트 (mechanical, warning-only; npx 부재 시 무음 통과). 전수: `npx markdownlint-cli2 "**/*.md"`. `--fix`는 MD009·MD047·MD058만 실효 — MD011·MD037·MD038은 오탐·오수정으로 제외 | Shell-enforced (2026-11-12) |
-| 머신 간 커밋 이력 갈라짐 (Syncthing이 `.git/` 제외) | `git-sync-check.py` SessionStart hook (mechanical) | Shell-enforced (2026-09-15) |
+| 기기별 main 동기화 상태 알림 | `git-sync-check.py` SessionStart hook (mechanical) | Shell-enforced (2026-09-15) |
 
 ## PostToolUse 러너 — `post-write.py` (2026-11-26)
 
@@ -30,27 +30,21 @@ Notes-only vault — no git pre-commit / CI layer. Only Claude Code PostToolUse 
 - 각 `check-*.py`는 단독 실행(`python3 check-x.py < 페이로드`)도 유지한다 — 공용 입출력은 `.claude/lib/hook_io.py`.
 - **검사가 예외를 내면** 러너가 `[훅 오류] {파일}: {예외}`를 메시지와 stderr에 남기고 나머지 검사는 계속 돈다. 깨진 검사가 "발견 0건"으로 읽히는 것을 막는 규칙이다 (`check-template.py`의 SyntaxError 주석과 같은 이유).
 - 새 검사는 `check()`를 노출하는 `check-*.py`를 만들고 `post-write.py`의 `CHECKS`에 한 줄 추가한다. `settings.json`에 훅을 따로 등록하지 않는다.
-- markdownlint를 `npx --yes`에서 로컬 설치본으로 바꾼 이유: npx는 편집마다 레지스트리를 확인해 네트워크 상태에 따라 0.7~12초로 흔들렸다. 로컬 설치본은 약 0.9~1.2초로 일정하고 오프라인에서도 돈다. 설치 위치는 Syncthing 동기화 대상인 볼트 밖이다.
+- markdownlint를 `npx --yes`에서 로컬 설치본으로 바꾼 이유: npx는 편집마다 레지스트리를 확인해 네트워크 상태에 따라 0.7~12초로 흔들렸다. 로컬 설치본은 약 0.9~1.2초로 일정하고 오프라인에서도 돈다. 설치 위치는 볼트 밖이다.
 
-## 원격 동기화 훅 — `git-sync-check.py` (2026-09-15)
+## Git synchronization
 
-`.stignore`가 `.git/`를 제외하므로 Syncthing은 작업 파일만 옮기고 커밋 이력은 옮기지 않는다. 다른 머신에서 커밋·push한 내용이 이 머신에는 "수정된 파일"로만 도착하고 로컬 HEAD는 뒤처진 채 남는다. 이 상태에서 커밋하면 이력이 갈라진다 — 2026-09-15 실측: 로컬 전용 19 · 원격 전용 21커밋, 커밋 안 된 변경 42건 중 39건이 `origin/main`과 바이트 동일.
+The [vault sync timer](vault-sync.md) is the sole automatic writer. It runs in the primary
+checkout on main and refuses an unpinned origin. A pending merge or unmerged index stops
+the run before staging. Pause the timer before manual Git work or large reorganizations.
+The archive helper moves files on disk. The next sync records additions and deletions together.
+The local trash preserves edits that never reached Git.
 
-`settings.json` `SessionStart`(`startup|resume`)에 등록. `main` 브랜치에서만 동작하고 항상 exit 0.
+The SessionStart hook fetches on main and reports ahead, behind or divergent commits and
+staged changes. It never realigns HEAD or the index. A mixed reset in a live vault would
+turn missing remote content into local deletions for the next scheduled commit.
 
-| 상태 | 동작 |
-|---|---|
-| 동기화됨 · `main` 아님 · git 저장소 아님 | 무출력 |
-| 뒤처짐만 | `git reset --mixed origin/main` — 작업 파일 무변경. 원격과 다른 파일 목록 출력 |
-| 뒤처짐 + 스테이징 변경 | reset 안 함, 경고 |
-| 갈라짐 (로컬 전용 커밋 존재) | reset 안 함, 경고 — 로컬 커밋 내용이 원격에 포함됐는지 사람이 대조해야 함 |
-| fetch 실패·시간 초과 | 경고 |
-
-`.git/`를 동기화 대상에 넣지 않는 이유: Syncthing은 파일 단위로 옮기므로 `index`·`refs`·pack의 원자적 갱신이 깨지고, `.git` 안에 `.sync-conflict`·`index.lock`이 전파되며, `core.symlinks` 같은 머신별 `.git/config`가 덮어써진다.
-
-`--hard`가 아니라 `--mixed`인 이유: 뒤처진 파일이 Syncthing으로 아직 도착하지 않았으면 `--hard`가 원격 버전으로 덮어써 도착 중인 로컬 편집과 충돌한다. `--mixed`는 인덱스만 옮기고, 남은 차이는 목록으로 보고한다.
-
-테스트: `python3 .claude/hooks/tests/test_git_sync_check.py` (bare origin + 두 클론 + 파일 복사로 Syncthing 모사).
+Run `python3 .claude/lib/run_tests.py .claude/hooks/tests/test_git_sync_check.py .claude/lib/tests/test_vault_sync.py`.
 
 ## 규칙 라이브러리 작성 규칙 (2026-08-25)
 
@@ -92,7 +86,7 @@ python3 .claude/lib/vault_lint.py --strict           # 발견 시 exit 1
 
 기존 노트 편집을 PreToolUse로 차단하면 정상 워크플로(status-sync·tag-validator·note-evaluator·inbox-process 모두 기존 노트를 수정)가 깨진다. "사용자가 요청한 편집"과 "사고성 편집"을 구분할 기계 신호가 없다. PostToolUse는 쓰기 *후* 발화라 애초에 차단 불가. 실제 위험은 단일 Edit이 아니라 **Bash `sed -i`/스크립트 대량 변경**이며, 이건 Write|Edit 훅을 우회한다. 따라서 블런트 훅은 득보다 실(거짓양성·워크플로 파손)이 크다.
 
-대신 규율로 막는다: **노트 대량 편집(frontmatter 백필·status 정규화·링크 치환) 전 항상 (1) 정확한 타깃만 anchored 매칭, (2) CRLF/LF sandbox 테스트(`open(newline="")` raw IO — `read_text()`는 CRLF를 LF로 무음 손상), (3) dry-run 매니페스트 확인 후 적용.** 노트는 gitignore라 되돌리기 없음(과거 정상 링크 358개 소실 사고).
+대신 규율로 막는다: **노트 대량 편집(frontmatter 백필·status 정규화·링크 치환) 전 항상 (1) 정확한 타깃만 anchored 매칭, (2) CRLF/LF sandbox 테스트(`open(newline="")` raw IO — `read_text()`는 CRLF를 LF로 무음 손상), (3) dry-run 매니페스트 확인 후 적용.** 커밋 전 변경은 Git에서 복구할 수 없음(과거 정상 링크 358개 소실 사고).
 
 ## Todo Date Fields Validation Hook
 
@@ -255,7 +249,7 @@ Skips: `99_Template`, `docs`, `.claude`, `90_Archive`, `_Wiki`, `_Sources`, `01_
 
 ## 검색 경로 — `.ignore`·`catalog.py`·`todo.py` (2026-12-11)
 
-- `.ignore`: `.gitignore`가 `*`로 전부 무시해 ripgrep 기반 Grep·Glob이 노트를 못 보던 문제를 푼다. ripgrep은 `.ignore`를 `.gitignore`보다 우선하므로 `*.md`·`*.base`를 다시 포함하고 `90_Archive/`·`.obsidian/`·`.trash/`·`.stversions/`·`.claude/.cache/`는 뺀다. git 추적에는 영향이 없다.
+- `.ignore` excludes the archive and Obsidian internals from normal ripgrep searches. Git tracks notes and bases by default.
 - `.claude/lib/catalog.py`: 노트당 한 줄(경로·type·status·`#업무/` 태그·요약) 캐시를 `.claude/.cache/catalog.json`에 두고 호출마다 mtime·크기가 바뀐 파일만 다시 읽는다. 훅이 필요 없어 Codex도 같은 경로를 쓴다.
 - `.claude/lib/todo.py`: dataviewjs 대시보드 대신 Tasks 표식(📅·⏳)으로 열린 할 일을 바로 뽑는다.
 
@@ -311,6 +305,6 @@ All three layers are now active. Promotion log:
 
 ## Generator Config (not version-controlled)
 
-`.obsidian/` is **gitignored** — these fixes live only on the local machine (Syncthing-synced), not in git:
+Plugin `data.json` files are local because plugins may store tokens in them. Apply these settings per device.
 
 - **Obsidian Linter timestamp format** (`.obsidian/plugins/obsidian-linter/data.json` → `yaml-timestamp.format`): was `YYYY-MM-DD HH:MM:SS` (moment.js `MM`=month, `SS`=fractional-second → minute slot showed month, seconds >59). Fixed to `YYYY-MM-DD HH:mm:ss` (2026-06). This was the root cause of ~485 impossible-timestamp frontmatter values vault-wide (since batch-corrected). `update-on-file-contents-updated: never` limits re-stamping. If `.obsidian` is reset/reinstalled, re-apply this format.

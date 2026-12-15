@@ -19,7 +19,7 @@ Subcommands:
       Covers the `check-folder-rules.py` grace-period blind spot where a
       wrapper created together with its note is never flagged.
       `target_occupied: true` means the flatten destination already holds a
-      note — never `mv` onto it (POSIX mv overwrites; notes are gitignored).
+      note — never `mv` onto it (POSIX mv overwrites uncommitted edits).
 
   apply-reorg <area_root>   (requires --apply, otherwise dry-run)
       Move flat `{area}/YYYYMM_*` folders into `{area}/YYYY/YYYYMM_*`.
@@ -159,7 +159,7 @@ class BareWrapper:
     area: str
     # True when `suggested` is already taken. The documented cleanup is a manual
     # `mv`, which replaces the destination on POSIX — flattening onto an
-    # occupied path would destroy a note (and notes are gitignored: no undo).
+    # occupied path could destroy uncommitted edits.
     target_occupied: bool
 
 
@@ -409,8 +409,8 @@ def apply_archive(src: Path, archive_root: Path, apply: bool) -> dict:
 def purge_to_trash(target: Path, vault: Path, apply: bool) -> dict:
     """Reversible delete: move target into <vault>/.trash/<timestamp>/<relpath>.
 
-    Vault notes are git-ignored, so `rm -rf` is unrecoverable. This moves
-    instead, preserving the relative path so the user can restore or empty
+    Git cannot recover uncommitted changes. Preserve the original relative
+    path so the user can restore or empty
     .trash after verifying. Only descendants of the real 90_Archive directory
     may be purged; resolving paths prevents symlink escapes to active notes.
     """

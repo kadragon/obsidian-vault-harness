@@ -107,9 +107,8 @@ def find_conflicts(root: Path) -> list[Path]:
 def _trash(path: Path, root: Path) -> Path:
     """Move a file to <root>/.trash/<timestamp>/ preserving its relative path.
 
-    Reversible alternative to unlink(): Syncthing conflict files (and the
-    originals overwritten by `replace`) are usually git-untracked, so a hard
-    delete is unrecoverable. The .trash dir lets the user restore or empty it
+    Reversible alternative to unlink(): Git cannot restore excluded conflict
+    files or uncommitted edits overwritten by `replace`. The .trash dir lets the user restore or empty it
     manually. Scan skips .trash so trashed files are never re-discovered.
     """
     ts = datetime.now().strftime("%Y%m%d-%H%M%S")

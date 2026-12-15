@@ -1,0 +1,34 @@
+name: harness-tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: harness-tests-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: [self-hosted, linux]
+    steps:
+      - uses: https://github.com/actions/checkout@v4
+      - uses: https://github.com/astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: .claude/lib/requirements-test.txt
+      - name: Cache npm downloads for markdownlint
+        uses: https://github.com/actions/cache@v4
+        with:
+          path: ~/.npm/_cacache
+          key: npm-${{ runner.os }}-${{ hashFiles('.claude/hooks/check-markdownlint.py') }}
+      - name: Run harness tests
+        env:
+          npm_config_prefer_offline: "true"
+        run: python3 .claude/lib/run_tests.py
+      - name: Check skill documentation
+        run: python3 .claude/hooks/check-skill-doc.py --sweep .

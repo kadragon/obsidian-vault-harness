@@ -67,6 +67,11 @@ def main(argv: list[str]) -> int:
         print("ERROR: no test files matched; nothing was checked", file=sys.stderr)
         return 2
 
+    # CI checkouts contain pointers. Hydrate test fixtures without downloading the vault.
+    if os.environ.get("GITHUB_ACTIONS") == "true" or os.environ.get("FORGEJO_ACTIONS") == "true":
+        subprocess.run(["git", "lfs", "pull", "--include=.claude/skills/**", "--exclude="],
+                       cwd=ROOT, check=True)
+
     def run_file(path: Path) -> subprocess.CompletedProcess:
         return subprocess.run(command(path, uv), cwd=ROOT, capture_output=True,
                               text=True, encoding="utf-8", errors="replace")

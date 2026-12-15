@@ -4,9 +4,9 @@ Vault operational cheat sheet. No build/deploy — vault is notes-only.
 
 ## Vault Location
 
-Syncthing으로 다중 기기 동기화. OS별 경로:
-- **macOS**: `/Users/kadragon/ObsidianVault`
-- **Windows**: `C:\dev\ObsidianVault`
+After cutover, one private Forgejo repository holds notes, attachments (Git LFS) and harness.
+See [cutover, scheduling and recovery](vault-sync.md). Paths are `~/obsidian` on macOS and
+Linux and `C:\Dev\obsidian` on Windows. Keep Syncthing paused after switching.
 
 ## Environment
 
@@ -37,7 +37,7 @@ Find candidates from metadata first, then read only the notes you pick.
 
 2. **Open tasks** — `python3 .claude/lib/todo.py` lists active and overdue tasks, deadlines within seven weekdays and planned work within seven calendar days (📅 due, ⏳ scheduled, 🛫 start). Use `--days 0` for active and overdue tasks only. Use `--days N`, `--path <folder>`, `--undated` or `--all`. This replaces reading `_Wiki/대시보드.md`, which is dataviewjs and renders only in Obsidian.
 
-3. **Body text** — use Grep/Glob (ripgrep) directly. `.ignore` re-includes notes that `.gitignore` hides and leaves out `90_Archive/`, `.obsidian/`, `.trash/` and `.stversions/`; pass `90_Archive` as the search path to include it. `--no-ignore` is no longer needed. The official [Obsidian CLI](https://obsidian.md/help/cli) (`obsidian:obsidian-cli` skill) adds backlinks, properties and `search:context` when the app and vault are open:
+3. **Body text** — use Grep/Glob (ripgrep) directly. Tracked notes are searchable by default. Ignore rules leave out `90_Archive/`, `.obsidian/`, `.trash/` and `.stversions/`; pass `90_Archive` as the search path to include it. `--no-ignore` is no longer needed. The official [Obsidian CLI](https://obsidian.md/help/cli) (`obsidian:obsidian-cli` skill) adds backlinks, properties and `search:context` when the app and vault are open:
 
    ```bash
    obsidian vault="$vault" search:context query="$query" path="$folder"
@@ -115,7 +115,7 @@ Scope: 10_Areas/ and 14_Changes/
 Effect: open notes with all tasks done → status: closed
 ```
 
-### Clean Syncthing Conflicts
+### Clean Syncthing Conflicts (transition only)
 
 ```text
 Run: syncthing-conflict-resolve skill
@@ -305,7 +305,7 @@ python3 .claude/lib/tests/test_vault_lint.py
 ### Grep tool returns no results for files under Korean-named folders
 
 **Symptom:** `Grep` (ripgrep-backed) returns "No files found" even when a file with matching content demonstrably exists (confirmed via `Read`/`Glob`) under a Korean-named nested path, e.g. `14_Changes/incident/2024/상반기/*.md`.
-**Cause:** Suspected Unicode normalization mismatch (NFC/NFD) on Korean directory/file names in this Syncthing-synced vault — same root class of issue as the conflict-file NFC normalization handled by `syncthing-conflict-resolve`.
+**Cause:** Suspected Unicode normalization mismatch (NFC/NFD) on Korean directory/file names in this cross-platform vault — same root class of issue as the conflict-file NFC normalization handled by `syncthing-conflict-resolve`.
 **Fix:** Fall back to PowerShell: `Get-ChildItem -Path "<dir>" -Filter *.md -Recurse | Select-String -Pattern "<term>" -List | Select-Object -ExpandProperty Path`. Do NOT use a `**` glob string with `Select-String -Path` directly — PowerShell 5.1 does not expand `**`; use `Get-ChildItem -Recurse` instead.
 
 ### python invocation fails on Windows (hwpx skill scripts etc.)
@@ -333,31 +333,14 @@ python3 .claude/lib/tests/test_vault_lint.py
 A PR requires a separate head branch. Start a harness change with `/task-next <request> --tree`
 (Codex: `$task-next <request> --tree`). This pins the remote base and opens a
 linked worktree. Harness PR verification runs the tests and skill documentation
-checks in `.github/workflows/tests.yml`.
+checks in `.forgejo/workflows/tests.yml` after cutover. The GitHub workflow remains during transition.
 
-### review cycle on dirty `main` while an open PR already carries the same work
+### Session start reports a stale or divergent main
 
-**Symptom:** `main` has a large uncommitted diff and looks like fresh work, but `gh pr list --state open` shows an open PR whose head branch does not exist locally. Committing to `main` here silently duplicates the PR and orphans it.
-**Cause:** A previous session created the feature branch, pushed, opened the PR, then the local branch was deleted and `main` was left holding the same changes uncommitted. `git branch -a` shows only `main`, so nothing signals that the work is already published. Observed 2026-07-29 with PR #16 (`harness/delegation-cost-rules`, 2 commits) whose content was byte-identical to the uncommitted diff on `main`.
-**Fix:** Before Step 0 of any review cycle started on a dirty base branch, run `gh pr list --state open --json number,headRefName,title`. If a PR exists, confirm it is the same work with a **content** diff, not history: `git fetch origin <headRef>` then `git diff origin/<headRef> --stat` from the dirty tree. Expect only known-benign deltas — untracked files (invisible to `git diff`), files committed to `main` after the branch forked (e.g. `.gitattributes`), and the `.agents/skills` mode artifact. If it matches, recreate the local branch **from `main` without touching the working tree** (`git checkout -b <headRef>`) and commit there, so the cycle updates the existing PR instead of forking a duplicate. Check `gh pr view <n> --json mergeable,mergeStateStatus` too — a `CONFLICTING` PR built on an older base is usually best replaced by the clean re-commit rather than merged as-is.
-
-### `.agents/skills` shows git mode 100644 instead of 120000
-
-**Symptom:** `git ls-files -s .agents/skills` reports mode `100644` (regular file) instead of `120000` (symlink); the file's content is the literal text `../.claude/skills` (17 bytes, no trailing newline).
-**Cause:** This is a historical commit artifact, not a per-checkout side effect — confirmed empirically: a genuinely-committed symlink (mode `120000`) still reports `120000` via `git ls-files -s` even on a fresh `core.symlinks=false` clone (checkout capability does not downgrade the index mode). So the `100644` here means `.agents/skills` was `git add`ed from a working tree where it was *already* a plain text file (Windows, no symlink privilege, at commit time) — every clone (Windows or POSIX) inherits that same `100644` blob until someone with real symlink capability (Developer Mode) recreates the path and recommits it as a genuine `120000` object.
-**Fix:** No action needed *for this repo's own code* — nothing here dereferences `.agents/skills` expecting real symlink semantics (`os.path.islink()` or similar); only `tasks.md`/`.gitignore` reference the path textually, and `symlink-guard.sh`'s Case 2 treats the current text-pointer form as valid, non-blocking state (exits 0). Caveat: this means `.agents/skills` does **not** function as a live directory symlink on *any* platform today, not just Windows — if Codex CLI or other external tooling ever needs to traverse `.agents/skills/` as a real directory (rather than just reading it as a static reference), this placeholder won't resolve anywhere, and the only real fix is recreating it as a genuine `120000` object on a machine with Developer Mode + real symlink support, then recommitting. Revisit if Codex reports actual skill-discovery failures (not just static mode-mismatch commentary) through this path.
-
-### local branch diverged from `origin/main` after squash-merge PRs
-
-**Symptom:** `git branch -vv` shows local `main` both ahead and behind `origin/main`; a local feature branch has commits with no matching hash upstream, even though the same work appears to already be merged.
-**Cause:** This repo merges PRs via squash/rebase or a parallel session re-did equivalent work under different commit hashes. Commit-level diffing (`git log branch..origin/main`) looks scary but is misleading — it compares history shape, not content.
-**Fix:** Diagnose with **working-tree-vs-origin content diff**, not commit history: `git diff origin/main --stat` (run from the branch with all commits + uncommitted changes applied). If it shows near-zero diff, local work is already reflected upstream under different commits — safe to `git reset --hard origin/main` on `main` and drop the stale branch. Before deleting any branch (local or remote), confirm with `gh pr list --state all --json headRefName,state,mergedAt` that its PR is `MERGED`, not just that the diff looks small. Preserve any local-only files (e.g. gitignored-but-force-added files like `.gitattributes`) by `git show <old-branch>:<path>` before resetting.
-
-### session start reports `[git-sync]` diverged / behind `origin/main`
-
-**Symptom:** SessionStart hook message `[git-sync] 로컬 main이 origin/main와 갈라짐`, or `git status -sb` shows `[ahead N, behind M]` while most uncommitted files already equal `origin/main`.
-**Cause:** Syncthing syncs the working tree but `.stignore` excludes `.git/`, so commits pushed from another machine arrive as plain file edits. Committing on this machine before realigning forks history. Behind-only cases are auto-fixed by `git-sync-check.py` (`reset --mixed`); diverged cases are left for a human.
-**Fix:** Do not use `reset --hard` (overwrites files Syncthing may still be delivering). (1) `git branch backup/local-main-<date> main`. (2) For each file in `git diff --name-only origin/main main`, check whether lines added by local-only commits exist in `origin/main` — normalize `**`, backticks, and `\uXXXX` escapes first, since remote rewrites often differ only in formatting. (3) Remaining lines: `git log -S '<text>' origin/main` to confirm the remote removed them deliberately. (4) If remote is a superset: `git reset --mixed origin/main`. Files still differing afterwards are genuine local edits. Details: `docs/enforcement.md` → 원격 동기화 훅.
+Inspect `git status -sb` and `.git/vault-sync.log`. The hook only reports.
+Use the [recovery steps](vault-sync.md#recovery) before intervening. Never reset main to
+simulate a pull. On Windows check `git ls-files -s .agents/skills` for mode 120000
+and verify the link works if using skill discovery.
 
 ### Agent tool spawn fails with `name` regex error on Korean folder/area names
 
