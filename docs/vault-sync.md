@@ -59,8 +59,8 @@ Review changes to templates separately. Check `git submodule status`.
 
 On **k-server only**, audit `git add -n -A` for credentials, local runtime data and
 unexpected deletions. Check `git check-ignore .env .mcp.json .claude/settings.local.json`.
-Review plugin settings on each device. Plugin `data.json`, agent state and workspace files
-stay local. Recheck the remote and LFS endpoint, then perform the first vault push.
+Plugin `data.json` settings are shared, so check them for tokens before the first push.
+Plugin setting backups, agent state and workspace files stay local. Recheck the remote and LFS endpoint, then perform the first vault push.
 
 ```sh
 git add -A

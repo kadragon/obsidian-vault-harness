@@ -147,7 +147,7 @@ def test_ordinary_ignores_and_lfs(clones):
     here, _ = clones
     shutil.copy(vs.ROOT / ".gitattributes", here)
     for rel in (".env.local", ".mcp.json", ".claudian/x", ".antigravitycli/x",
-                ".claude/settings.local.json", ".obsidian/plugins/demo/data.json",
+                ".claude/settings.local.json",
                 ".obsidian/plugins/text-extractor/cache/a", ".smart-connections/x",
                 ".obsidian/plugins/demo/data-backup-v1.json", ".obsidian/plugins/demo/states.json",
                 ".obsidian/plugins/demo/reference-files/cache.json",
@@ -158,9 +158,10 @@ def test_ordinary_ignores_and_lfs(clones):
                 ".stversions/n", ".worktrees/other/n.md", ".trash/n", "a/~$file.xlsx",
                 "a/.~lock.test", "a/b.sync-conflict-1.md", "a/tmp/x", "a/__pycache__/x"):
         assert git(here, "check-ignore", "--", rel) == rel
-    for rel in ("90_Archive/a.md", "_Wiki/b.base", "01_Inbox/file.PDF", ".obsidian/app.json"):
+    for rel in ("90_Archive/a.md", "_Wiki/b.base", "01_Inbox/file.PDF", ".obsidian/app.json",
+                ".obsidian/plugins/demo/data.json"):
         p = here / rel
-        p.parent.mkdir(exist_ok=True)
+        p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text("sample")
         assert rel in git(here, "ls-files", "--others", "--exclude-standard")
     for ext in ("PDF", "hWpX", "xls", "png", "pptm", "pia", "mp4", "bak"):

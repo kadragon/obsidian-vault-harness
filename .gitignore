@@ -19,7 +19,8 @@
 
 .obsidian/workspace
 .obsidian/workspace*.json
-.obsidian/plugins/*/data*.json
+# Plugin settings (data.json) are shared; only their backups stay local.
+.obsidian/plugins/*/data-*.json
 .obsidian/plugins/*/**/states.json
 .obsidian/plugins/*/**/cache/
 .obsidian/plugins/*/**/cache.*
