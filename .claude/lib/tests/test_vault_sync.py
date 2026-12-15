@@ -25,6 +25,7 @@ def clones(tmp_path, monkeypatch):
     for role in ("AUTHOR", "COMMITTER"):
         monkeypatch.setenv(f"GIT_{role}_NAME", "Test")
         monkeypatch.setenv(f"GIT_{role}_EMAIL", "test@example.invalid")
+    monkeypatch.setenv("GIT_CONFIG_COUNT", "0")
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     origin = tmp_path / "origin.git"
@@ -148,6 +149,9 @@ def test_ordinary_ignores_and_lfs(clones):
     for rel in (".env.local", ".mcp.json", ".claudian/x", ".antigravitycli/x",
                 ".claude/settings.local.json", ".obsidian/plugins/demo/data.json",
                 ".obsidian/plugins/text-extractor/cache/a", ".smart-connections/x",
+                ".obsidian/plugins/demo/data-backup-v1.json", ".obsidian/plugins/demo/states.json",
+                ".obsidian/plugins/demo/reference-files/cache.json", "a/.collection.lock",
+                "_Wiki/.status-sync-log.lock", "a/.status-sync-12", "a/.dispatch-345",
                 ".obsidian/workspace-mobile.json", ".stfolder", ".stignore-shared",
                 ".stversions/n", ".worktrees/other/n.md", ".trash/n", "a/~$file.xlsx",
                 "a/.~lock.test", "a/b.sync-conflict-1.md", "a/tmp/x", "a/__pycache__/x"):
@@ -157,5 +161,46 @@ def test_ordinary_ignores_and_lfs(clones):
         p.parent.mkdir(exist_ok=True)
         p.write_text("sample")
         assert rel in git(here, "ls-files", "--others", "--exclude-standard")
-    for ext in ("PDF", "hWpX", "xls", "png", "pptm", "pia", "mp4"):
+    for ext in ("PDF", "hWpX", "xls", "png", "pptm", "pia", "mp4", "bak"):
         assert git(here, "check-attr", "filter", "--", "a." + ext).endswith(": lfs")
+
+
+def test_stale_submodule_cannot_revert_remote_gitlink(local, tmp_path):
+    here, other = local
+    upstream = tmp_path / "upstream"
+    rel = "_Sources/한국교원대학교-규정집"
+    git(tmp_path, "init", "-b", "main", str(upstream))
+    git(upstream, "commit", "--allow-empty", "-m", "first")
+    git(other, "-c", "protocol.file.allow=always", "submodule", "add", str(upstream), rel)
+    git(other, "commit", "-m", "submodule")
+    vs.sync(other)
+    vs.sync(here)
+    git(here, "-c", "protocol.file.allow=always", "submodule", "update", "--init")
+    git(upstream, "commit", "--allow-empty", "-m", "second")
+    git(other / rel, "pull", "origin", "main")
+    git(other, "add", rel)
+    git(other, "commit", "-m", "update gitlink")
+    vs.sync(other)
+    git(here, "config", "fetch.recurseSubmodules", "false")
+    vs.sync(here)
+    (here / "local.md").write_text("local")
+    vs.sync(here)
+    assert git(here, "rev-parse", f"HEAD:{rel}") == git(upstream, "rev-parse", "HEAD")
+    assert git(here, "show", "HEAD:local.md") == "local"
+
+
+def test_uploads_lfs_objects_with_unrelated_pre_push_hook(local):
+    here, other = local
+    for repo in (here, other):
+        git(repo, "lfs", "install", "--local", "--skip-repo")
+    hook = here / ".git/hooks/pre-push"
+    hook.write_text("#!/bin/sh\nexit 0\n")
+    hook.chmod(0o755)
+    shutil.copy(vs.ROOT / ".gitattributes", here)
+    data = b"\0attachment"
+    (here / "test.hwpx").write_bytes(data)
+    vs.sync(here)
+    assert git(here, "show", "HEAD:test.hwpx").startswith("version https://git-lfs")
+    vs.sync(other)
+    assert (other / "test.hwpx").read_bytes() == data
+    git(other, "lfs", "fsck")

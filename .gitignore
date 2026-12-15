@@ -1,4 +1,3 @@
-# Local credentials, agent state and per-machine permissions
 .env
 .env.*
 .mcp.json
@@ -18,18 +17,17 @@
 .git-credentials
 .lfsconfig
 
-# Keep shared Obsidian settings, plugins and themes. Plugin data can contain tokens.
 .obsidian/workspace
 .obsidian/workspace*.json
-.obsidian/plugins/*/data.json
-.obsidian/plugins/*/cache/
-.obsidian/plugins/*/cache.*
+.obsidian/plugins/*/data*.json
+.obsidian/plugins/*/states.json
+.obsidian/plugins/*/**/cache/
+.obsidian/plugins/*/**/cache.*
 .obsidian/plugins/smart-connections/
 .smart-connections/
 .smart-env/
 .obsidian/**/*.bak*
 
-# Syncthing transition and machine-local working files
 .git/
 .stfolder
 .stignore*
@@ -48,6 +46,9 @@ __pycache__/
 .venv/
 node_modules/
 *.tmp
+.collection.lock
+.status-sync-*
+.dispatch-*
 ~$*
 .~lock.*
 desktop.ini

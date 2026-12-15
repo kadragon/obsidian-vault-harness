@@ -33,6 +33,8 @@ First on k-server, then on **k-mac** (`~/obsidian`), **k-work** and **k-dev**
 checkout exists, finish its worktrees and move its `.git` to a separate backup first.
 Preserve any submodule checkout whose gitfile points inside the old metadata.
 Reattach it at the recorded gitlink before staging. Do not flatten it into the vault.
+The timer excludes the policy submodule from automatic staging. Update it separately
+with the timer paused and a clean submodule working tree.
 
 ```sh
 git init -b main

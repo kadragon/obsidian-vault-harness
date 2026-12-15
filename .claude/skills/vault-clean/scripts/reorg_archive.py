@@ -157,9 +157,6 @@ class BareWrapper:
     note: str
     suggested: str
     area: str
-    # True when `suggested` is already taken. The documented cleanup is a manual
-    # `mv`, which replaces the destination on POSIX — flattening onto an
-    # occupied path could destroy uncommitted edits.
     target_occupied: bool
 
 

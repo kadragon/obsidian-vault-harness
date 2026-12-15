@@ -60,7 +60,7 @@ def sync(root: Path) -> None:
     if git(root, "branch", "--show-current") != "main":
         raise RuntimeError("Expected the primary main checkout.")
     check_destination(root)
-    git(root, "add", "-A")
+    git(root, "add", "-A", "--", ".", ":(exclude,top,literal)_Sources/한국교원대학교-규정집")
     if git(root, "diff", "--cached", "--name-only"):
         git(root, "commit", "-m", f"[DOCS] Sync vault from {socket.gethostname()}")
     try:
@@ -69,6 +69,7 @@ def sync(root: Path) -> None:
         # Leave the merge and its stages intact for human resolution.
         check_operation(root)
         raise
+    git(root, "lfs", "push", "origin", "main")
     git(root, "push", "origin", "refs/heads/main:refs/heads/main")
 
 
