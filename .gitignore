@@ -62,3 +62,6 @@ Icon?
 .Spotlight-V100
 .Trashes
 $RECYCLE.BIN/
+
+# Local-only large media (user excluded from git; stays on each device)
+/12_Projects/2026/마우스 없이 기획력 보고서 작성하기/화면 녹화 중 2026-12-08 161124.mp4
